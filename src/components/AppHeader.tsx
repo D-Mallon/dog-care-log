@@ -57,7 +57,7 @@ export default function AppHeader({
   }
 
   return (
-    <header className="sticky top-0 z-30 -mx-4 mb-3 border-b border-warm-brown/10 bg-[#fdf8f1]/90 px-4 backdrop-blur-md">
+    <header className="sticky top-0 z-30 -mx-4 mb-3 border-b border-warm-brown/10 bg-cream/90 px-4 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[480px] items-center justify-between">
         <button
           type="button"
@@ -98,7 +98,7 @@ export default function AppHeader({
           {open && (
             <div
               role="menu"
-              className="absolute right-0 top-12 w-64 overflow-hidden rounded-2xl border border-warm-brown/15 bg-[#fffdf9] p-1.5 shadow-xl shadow-warm-brown/10"
+              className="absolute right-0 top-12 w-64 overflow-hidden rounded-2xl border border-warm-brown/15 bg-surface p-1.5 shadow-xl shadow-warm-brown/10"
             >
               <div className="px-3 pb-2 pt-2">
                 <p className="truncate text-sm font-semibold text-text-dark">

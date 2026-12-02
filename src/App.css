@@ -1,6 +1,16 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,400&family=DM+Sans:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,400&family=DM+Sans:wght@400;500;600;700&display=swap");
 
 :root {
+  --cream-rgb: 250 246 239;
+  --warm-brown-rgb: 109 79 56;
+  --soft-amber-rgb: 215 154 92;
+  --muted-sage-rgb: 126 146 116;
+  --dusty-rose-rgb: 201 138 131;
+  --light-tan-rgb: 239 226 209;
+  --text-dark-rgb: 47 38 31;
+  --text-muted-rgb: 117 101 87;
+  --surface-rgb: 255 253 249;
+
   --cream: #faf6ef;
   --warm-brown: #6d4f38;
   --soft-amber: #d79a5c;

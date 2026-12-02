@@ -49,7 +49,7 @@ export default function BottomNav({ active, onNavigate }: BottomNavProps) {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-warm-brown/10 bg-[#fffdf9]/95 backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-warm-brown/10 bg-surface/95 backdrop-blur-md"
     >
       <div className="mx-auto grid max-w-[480px] grid-cols-4 px-2 pb-[calc(0.4rem+env(safe-area-inset-bottom))] pt-1.5">
         {TABS.map((tab) => {

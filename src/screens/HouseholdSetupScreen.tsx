@@ -62,7 +62,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
 
   if (mode === "choose") {
     return (
-      <div style={{ paddingTop: "2rem" }}>
+      <div className="pt-8">
         <div className="mb-8">
           <p className="text-xs font-medium tracking-widest uppercase text-text-muted mb-1">
             getting started
@@ -95,7 +95,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
 
   if (mode === "create") {
     return (
-      <div style={{ paddingTop: "2rem" }}>
+      <div className="pt-8">
         <div className="mb-8">
           <p className="text-xs font-medium tracking-widest uppercase text-text-muted mb-1">
             new household
@@ -118,8 +118,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
               value={householdName}
               onChange={(e) => setHouseholdName(e.target.value)}
               required
-              className="w-full px-4 py-3 rounded-xl border border-warm-brown/20 bg-cream text-text-dark focus:outline-none focus:border-warm-brown"
-              style={{ fontFamily: "DM Sans, sans-serif" }}
+              className="w-full px-4 py-3 rounded-xl border border-warm-brown/20 bg-cream text-text-dark font-dm-sans focus:outline-none focus:border-warm-brown"
             />
           </div>
 
@@ -159,7 +158,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
   }
 
   return (
-    <div style={{ paddingTop: "2rem" }}>
+    <div className="pt-8">
       <div className="mb-8">
         <p className="text-xs font-medium tracking-widest uppercase text-text-muted mb-1">
           join household
@@ -182,8 +181,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
             onChange={(e) => setInviteCode(e.target.value)}
             required
             maxLength={6}
-            className="w-full px-4 py-3 rounded-xl border border-warm-brown/20 bg-cream text-text-dark focus:outline-none focus:border-warm-brown uppercase tracking-widest text-center text-lg font-bold"
-            style={{ fontFamily: "DM Sans, sans-serif" }}
+            className="w-full px-4 py-3 rounded-xl border border-warm-brown/20 bg-cream text-text-dark font-dm-sans focus:outline-none focus:border-warm-brown uppercase tracking-widest text-center text-lg font-bold"
           />
         </div>
 
