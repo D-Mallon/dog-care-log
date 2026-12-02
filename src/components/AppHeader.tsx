@@ -58,7 +58,7 @@ export default function AppHeader({
 
   return (
     <header className="sticky top-0 z-30 -mx-4 mb-3 border-b border-warm-brown/10 bg-cream/90 px-4 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[480px] items-center justify-between">
+      <div className="mx-auto flex h-14 max-w-[480px] lg:max-w-[920px] items-center justify-between">
         <button
           type="button"
           onClick={() => go("home")}

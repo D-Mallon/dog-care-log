@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type {
   CareEvent,
+  Dog,
   EventType,
   PottyCue,
   PottyLocation,
@@ -16,6 +17,8 @@ import {
 
 type LogEventScreenProps = {
   selectedDogId: string | null;
+  dogs?: Dog[];
+  onSelectDog?: (dogId: string) => void;
   onSubmitEvent: (event: CareEvent) => void;
   userIdInDB: string;
 };
@@ -25,6 +28,7 @@ const labelClass =
 
 export default function LogEventScreen(props: LogEventScreenProps) {
   const selectedDogId = props.selectedDogId ?? "";
+  const selectedDog = props.dogs?.find((dog) => dog.dogId === selectedDogId);
   const [selectedEvent, setSelectedEvent] = useState<EventType | "">("");
   const [selectedSubtypes, setSelectedSubtypes] = useState<("pee" | "poo")[]>(
     [],
@@ -151,15 +155,52 @@ export default function LogEventScreen(props: LogEventScreenProps) {
   }
 
   return (
-    <div className="pt-4">
-      <div className="mb-8">
+    <div className="mx-auto max-w-[480px] pt-2">
+      <div className="mb-6">
         <p className="text-xs font-semibold tracking-widest uppercase text-text-muted mb-1">
           what happened?
         </p>
-        <h1 className="text-4xl font-bold font-fraunces text-warm-brown m-0">
-          Log an Event
+        <h1 className="text-3xl font-bold font-fraunces text-warm-brown m-0">
+          {selectedDog ? `Log care for ${selectedDog.dogName}` : "Log an Event"}
         </h1>
       </div>
+
+      {props.dogs && props.dogs.length > 1 && props.onSelectDog && (
+        <div className="mb-6">
+          <p className={labelClass}>Which dog?</p>
+          <div className="flex flex-wrap gap-2">
+            {props.dogs.map((dog) => {
+              const active = dog.dogId === selectedDogId;
+              return (
+                <button
+                  key={dog.dogId}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => props.onSelectDog?.(dog.dogId)}
+                  className={`flex min-h-[42px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
+                    active
+                      ? "border-warm-brown bg-warm-brown text-white"
+                      : "border-warm-brown/15 bg-white text-text-dark hover:bg-light-tan"
+                  }`}
+                >
+                  <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-light-tan text-xs text-warm-brown">
+                    {dog.dogImage ? (
+                      <img
+                        src={dog.dogImage}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      dog.dogName.charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  {dog.dogName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="mb-6">

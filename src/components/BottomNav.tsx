@@ -1,17 +1,18 @@
+import { PlusIcon } from "./Icons.tsx";
+
 export type NavTab = "home" | "insights" | "schedules" | "profile";
 
 type BottomNavProps = {
   active: NavTab;
   onNavigate: (tab: NavTab) => void;
+  onLogCare?: () => void;
 };
 
-const TABS: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+const LEFT_TABS: { id: NavTab; label: string; icon: React.ReactNode }[] = [
   {
     id: "home",
     label: "Home",
-    icon: (
-      <path d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5" />
-    ),
+    icon: <path d="M3 10.5 12 3l9 7.5M5.5 9.5V20h13V9.5" />,
   },
   {
     id: "insights",
@@ -23,6 +24,9 @@ const TABS: { id: NavTab; label: string; icon: React.ReactNode }[] = [
       </>
     ),
   },
+];
+
+const RIGHT_TABS: { id: NavTab; label: string; icon: React.ReactNode }[] = [
   {
     id: "schedules",
     label: "Plan",
@@ -45,49 +49,92 @@ const TABS: { id: NavTab; label: string; icon: React.ReactNode }[] = [
   },
 ];
 
-export default function BottomNav({ active, onNavigate }: BottomNavProps) {
+function TabButton({
+  tab,
+  isActive,
+  onNavigate,
+}: {
+  tab: { id: NavTab; label: string; icon: React.ReactNode };
+  isActive: boolean;
+  onNavigate: (tab: NavTab) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onNavigate(tab.id)}
+      aria-current={isActive ? "page" : undefined}
+      className={`group flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
+        isActive ? "text-warm-brown" : "text-text-muted hover:text-warm-brown"
+      }`}
+    >
+      <span
+        className={`flex h-8 w-11 items-center justify-center rounded-full transition-colors ${
+          isActive ? "bg-light-tan" : "bg-transparent"
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="h-[21px] w-[21px]"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {tab.icon}
+        </svg>
+      </span>
+      {tab.label}
+    </button>
+  );
+}
+
+export default function BottomNav({
+  active,
+  onNavigate,
+  onLogCare,
+}: BottomNavProps) {
   return (
     <nav
       aria-label="Main navigation"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-warm-brown/10 bg-surface/95 backdrop-blur-md"
     >
-      <div className="mx-auto grid max-w-[480px] grid-cols-4 px-2 pb-[calc(0.4rem+env(safe-area-inset-bottom))] pt-1.5">
-        {TABS.map((tab) => {
-          const isActive = tab.id === active;
-          return (
+      <div
+        className={`mx-auto grid max-w-[480px] lg:max-w-[920px] ${
+          onLogCare ? "grid-cols-5" : "grid-cols-4"
+        } items-center px-2 pb-[calc(0.4rem+env(safe-area-inset-bottom))] pt-1.5`}
+      >
+        {LEFT_TABS.map((tab) => (
+          <TabButton
+            key={tab.id}
+            tab={tab}
+            isActive={tab.id === active}
+            onNavigate={onNavigate}
+          />
+        ))}
+
+        {onLogCare && (
+          <div className="flex justify-center">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => onNavigate(tab.id)}
-              aria-current={isActive ? "page" : undefined}
-              className={`group flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-medium transition-colors ${
-                isActive
-                  ? "text-warm-brown"
-                  : "text-text-muted hover:text-warm-brown"
-              }`}
+              onClick={onLogCare}
+              aria-label="Log care"
+              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-warm-brown text-white shadow-md shadow-warm-brown/20 transition hover:opacity-90 active:scale-95"
             >
-              <span
-                className={`flex h-8 w-11 items-center justify-center rounded-full transition-colors ${
-                  isActive ? "bg-light-tan" : "bg-transparent"
-                }`}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  className="h-[21px] w-[21px]"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  {tab.icon}
-                </svg>
-              </span>
-              {tab.label}
+              <PlusIcon className="h-6 w-6" />
             </button>
-          );
-        })}
+          </div>
+        )}
+
+        {RIGHT_TABS.map((tab) => (
+          <TabButton
+            key={tab.id}
+            tab={tab}
+            isActive={tab.id === active}
+            onNavigate={onNavigate}
+          />
+        ))}
       </div>
     </nav>
   );

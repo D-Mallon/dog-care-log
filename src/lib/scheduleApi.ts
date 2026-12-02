@@ -223,6 +223,7 @@ export async function setTaskGroupCompletion(
   dueDate: string,
   completed: boolean,
   userId: string,
+  eventIdsBySchedule?: Record<string, string>,
 ): Promise<void> {
   if (scheduleIds.length === 0) return;
 
@@ -234,6 +235,9 @@ export async function setTaskGroupCompletion(
         dueDate,
         completedBy: userId,
         completedAt: new Date().toISOString(),
+        ...(eventIdsBySchedule?.[scheduleId]
+          ? { eventId: eventIdsBySchedule[scheduleId] }
+          : {}),
       })),
       { onConflict: "scheduleId,dueDate" },
     );

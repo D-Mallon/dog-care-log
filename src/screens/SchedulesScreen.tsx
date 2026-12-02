@@ -22,7 +22,7 @@ type SchedulesScreenProps = {
   currentUserId: string;
   schedules: CareSchedule[];
   onChanged: () => void;
-  onBack: () => void;
+  onBack?: () => void;
 };
 
 type ScheduleGroup = {
@@ -118,9 +118,9 @@ export default function SchedulesScreen({
   currentUserId,
   schedules,
   onChanged,
-  onBack,
 }: SchedulesScreenProps) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [formOpen, setFormOpen] = useState(schedules.length === 0);
   const [dogIds, setDogIds] = useState<string[]>(() =>
     dogs[0] ? [dogs[0].dogId] : [],
   );
@@ -138,6 +138,7 @@ export default function SchedulesScreen({
   const [deletingGroup, setDeletingGroup] = useState(false);
 
   const groups = useMemo(() => buildGroups(schedules), [schedules]);
+  const showForm = formOpen || groups.length === 0 || Boolean(editingGroupId);
 
   function toggleDog(dogId: string) {
     setDogIds((previous) =>
@@ -147,7 +148,7 @@ export default function SchedulesScreen({
     );
   }
 
-  function resetForm() {
+  function resetForm(close = false) {
     setEditingGroupId(null);
     setDogIds(dogs[0] ? [dogs[0].dogId] : []);
     setType("feed");
@@ -156,9 +157,11 @@ export default function SchedulesScreen({
     setRecurrence("daily");
     setAssignedTo("");
     setError(null);
+    if (close) setFormOpen(false);
   }
 
   function startEdit(group: ScheduleGroup) {
+    setFormOpen(true);
     setEditingGroupId(group.groupId);
     setDogIds(group.dogIds);
     setType(group.type);
@@ -167,7 +170,9 @@ export default function SchedulesScreen({
     setRecurrence(group.recurrence);
     setAssignedTo(group.assignedTo ?? "");
     setError(null);
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -210,7 +215,7 @@ export default function SchedulesScreen({
           createdBy: currentUserId,
         });
       }
-      resetForm();
+      resetForm(true);
       onChanged();
     } catch (submitError) {
       console.error("Error saving schedule:", submitError);
@@ -254,47 +259,109 @@ export default function SchedulesScreen({
   }
 
   return (
-    <div className="pt-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
-      >
-        ← Back
-      </button>
-
-      <div className="mb-6">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-text-muted">
-          daily routine
-        </p>
-        <h1 className="text-4xl font-bold font-fraunces text-warm-brown">
-          Your plan
-        </h1>
-        <p className="mt-2 text-sm text-text-muted">
-          Set the routine once. One walk can cover several dogs, and the whole
-          household sees the same plan.
-        </p>
+    <div className="mx-auto max-w-[560px] pt-2">
+      <div className="mb-6 flex items-end justify-between gap-3">
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-text-muted">
+            daily routine
+          </p>
+          <h1 className="font-fraunces text-3xl font-bold text-warm-brown">
+            Your plan
+          </h1>
+          <p className="mt-1.5 text-sm text-text-muted">
+            One routine can cover several dogs, and everyone sees the same plan.
+          </p>
+        </div>
+        {groups.length > 0 && !showForm && (
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setFormOpen(true);
+            }}
+            className="min-h-[42px] shrink-0 rounded-xl bg-warm-brown px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+          >
+            + Add routine
+          </button>
+        )}
       </div>
 
-      <form
-        ref={formRef}
-        onSubmit={handleSubmit}
-        className="mb-8 scroll-mt-20 rounded-3xl border border-warm-brown/10 bg-white p-5"
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-lg font-bold font-fraunces text-warm-brown">
-            {editingGroupId ? "Edit routine" : "Add a routine item"}
+      {groups.length > 0 && (
+        <section className="mb-6 rounded-3xl border border-warm-brown/10 bg-white p-5 shadow-sm">
+          <h2 className="mb-3 font-fraunces text-lg font-bold text-warm-brown">
+            Current routine
           </h2>
-          {editingGroupId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs font-medium text-text-muted underline underline-offset-2 hover:text-warm-brown"
-            >
-              Cancel edit
-            </button>
-          )}
-        </div>
+
+          <ul className="divide-y divide-warm-brown/10">
+            {groups.map((group) => (
+              <li key={group.groupId} className="py-3 first:pt-1 last:pb-1">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-text-dark">
+                      {group.timeOfDay.slice(0, 5)} · {group.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-text-muted">
+                      {dogLabel(dogs, group.dogIds)} ·{" "}
+                      {RECURRENCES.find(
+                        (item) => item.value === group.recurrence,
+                      )?.label ?? group.recurrence}{" "}
+                      · {memberName(members, group.assignedTo)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(group)}
+                      className="min-h-[38px] rounded-xl border border-warm-brown/20 px-3 py-1.5 text-xs font-semibold text-warm-brown transition hover:bg-light-tan"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleActive(group)}
+                      className={`min-h-[38px] rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                        group.active
+                          ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                          : "bg-light-tan text-text-muted hover:opacity-80"
+                      }`}
+                    >
+                      {group.active ? "Active" : "Paused"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setScheduleToDelete(group)}
+                      className="min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {showForm && (
+        <form
+          ref={formRef}
+          onSubmit={handleSubmit}
+          className="mb-8 scroll-mt-20 rounded-3xl border border-warm-brown/10 bg-white p-5 shadow-sm"
+        >
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <h2 className="font-fraunces text-lg font-bold text-warm-brown">
+              {editingGroupId ? "Edit routine" : "Add a routine item"}
+            </h2>
+            {(editingGroupId || groups.length > 0) && (
+              <button
+                type="button"
+                onClick={() => resetForm(true)}
+                className="text-xs font-medium text-text-muted underline underline-offset-2 hover:text-warm-brown"
+              >
+                {editingGroupId ? "Cancel edit" : "Close"}
+              </button>
+            )}
+          </div>
 
         <fieldset>
           <legend className={labelClass}>Dogs</legend>
@@ -434,69 +501,7 @@ export default function SchedulesScreen({
               : "Add schedule"}
         </button>
       </form>
-
-      <section className="rounded-3xl border border-warm-brown/10 bg-white p-5">
-        <h2 className="mb-4 text-lg font-bold font-fraunces text-warm-brown">
-          Current routine
-        </h2>
-
-        {groups.length === 0 ? (
-          <p className="text-sm text-text-muted">
-            Nothing in the routine yet. Add the first item above.
-          </p>
-        ) : (
-          <ul className="divide-y divide-warm-brown/10">
-            {groups.map((group) => (
-              <li
-                key={group.groupId}
-                className="py-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-text-dark">
-                      {group.timeOfDay.slice(0, 5)} · {group.title}
-                    </p>
-                    <p className="text-xs text-text-muted">
-                      {dogLabel(dogs, group.dogIds)} ·{" "}
-                      {RECURRENCES.find(
-                        (item) => item.value === group.recurrence,
-                      )?.label ?? group.recurrence}{" "}
-                      · {memberName(members, group.assignedTo)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(group)}
-                      className="rounded-lg border border-warm-brown/20 px-2.5 py-1.5 text-xs font-semibold text-warm-brown hover:bg-light-tan"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleActive(group)}
-                      className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                        group.active
-                          ? "bg-emerald-50 text-emerald-800"
-                          : "bg-light-tan text-text-muted"
-                      }`}
-                    >
-                      {group.active ? "Active" : "Paused"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScheduleToDelete(group)}
-                      className="text-xs font-medium text-rose-500 hover:text-rose-700"
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      )}
 
       {scheduleToDelete && (
         <ConfirmDialog

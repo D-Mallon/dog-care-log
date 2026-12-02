@@ -63,11 +63,16 @@ describe("SchedulesScreen multi-dog routines", () => {
     Element.prototype.scrollIntoView = vi.fn();
   });
 
-  it("shows a grouped routine once with both dogs", () => {
+  it("shows a grouped routine once with both dogs and collapses the add form", async () => {
+    const user = userEvent.setup();
     render(<SchedulesScreen {...baseProps} />);
 
     expect(screen.getByText(/Luna and Bear/)).toBeInTheDocument();
     expect(screen.getAllByText(/Evening walk/)).toHaveLength(1);
+    expect(screen.queryByLabelText(/task name/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /\+ add routine/i }));
+    expect(screen.getByLabelText(/task name/i)).toBeInTheDocument();
   });
 
   it("edits the whole group and can add a dog", async () => {

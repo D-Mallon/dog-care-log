@@ -8,6 +8,7 @@ import type {
 } from "../types/core.ts";
 import { supabase } from "../lib/supabase.ts";
 import BreedCombobox from "../components/BreedCombobox.tsx";
+import { CameraIcon } from "../components/Icons.tsx";
 import { ageYearsFromDateOfBirth } from "../lib/dogProfile.ts";
 import { validateImageFile } from "../lib/imageValidation.ts";
 
@@ -189,12 +190,12 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
   }
 
   return (
-    <div className="pt-4">
+    <div className="mx-auto max-w-[480px] pt-2">
       <div className="mb-8">
         <p className="text-xs font-semibold tracking-widest uppercase text-text-muted mb-1">
           a new companion
         </p>
-        <h1 className="text-4xl font-bold font-fraunces text-warm-brown m-0">
+        <h1 className="text-3xl font-bold font-fraunces text-warm-brown m-0">
           Add a dog
         </h1>
         <p className="mt-2 text-sm text-text-muted">
@@ -220,7 +221,7 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <span className="text-3xl">📷</span>
+                <CameraIcon className="h-7 w-7 text-warm-brown" />
               )}
             </div>
             <p className="text-xs text-text-muted m-0">

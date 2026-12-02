@@ -117,4 +117,28 @@ describe("LogEventScreen", () => {
       }),
     );
   });
+
+  it("shows the selected dog name and lets multi-dog households switch dogs", () => {
+    const onSelectDog = vi.fn();
+
+    render(
+      <LogEventScreen
+        selectedDogId="dog-1"
+        dogs={[
+          { dogId: "dog-1", dogName: "Milo", householdId: "h1", dogImage: "" },
+          { dogId: "dog-2", dogName: "Luna", householdId: "h1", dogImage: "" },
+        ]}
+        onSelectDog={onSelectDog}
+        onSubmitEvent={vi.fn()}
+        userIdInDB="user-1"
+      />,
+    );
+
+    expect(
+      screen.getByRole("heading", { name: /log care for milo/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /luna/i }));
+    expect(onSelectDog).toHaveBeenCalledWith("dog-2");
+  });
 });

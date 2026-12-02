@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ConfirmDialog from "../components/ConfirmDialog.tsx";
+import { ChevronRightIcon, PencilIcon } from "../components/Icons.tsx";
 import {
   changePassword,
   loadAccountUser,
@@ -16,8 +17,12 @@ import {
 import { uploadAvatar } from "../lib/avatar.ts";
 
 type ProfileSettingsScreenProps = {
-  onBack: () => void;
+  onBack?: () => void;
+  showBack?: boolean;
+  onOpenHousehold?: () => void;
+  onOpenPricing?: () => void;
   onOpenAccount?: () => void;
+  onOpenLegal?: () => void;
   onUpdated: () => void;
 };
 
@@ -30,7 +35,11 @@ type Notice = { type: "success" | "error"; text: string } | null;
 
 export default function ProfileSettingsScreen({
   onBack,
+  showBack = false,
+  onOpenHousehold,
+  onOpenPricing,
   onOpenAccount,
+  onOpenLegal,
   onUpdated,
 }: ProfileSettingsScreenProps) {
   const [user, setUser] = useState<AccountUser | null>(null);
@@ -252,14 +261,16 @@ export default function ProfileSettingsScreen({
 
   if (loading) {
     return (
-      <div className="pt-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
-        >
-          ← Back
-        </button>
+      <div className="mx-auto max-w-[560px] pt-2">
+        {showBack && onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
+          >
+            ← Back
+          </button>
+        )}
         <p role="status" className="text-sm text-text-muted">
           Loading your profile…
         </p>
@@ -269,14 +280,16 @@ export default function ProfileSettingsScreen({
 
   if (!user || !preferences) {
     return (
-      <div className="pt-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
-        >
-          ← Back
-        </button>
+      <div className="mx-auto max-w-[560px] pt-2">
+        {showBack && onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
+          >
+            ← Back
+          </button>
+        )}
         <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">
           {notice?.text ?? "Couldn't load your profile."}
         </p>
@@ -285,28 +298,86 @@ export default function ProfileSettingsScreen({
   }
 
   const initial = user.displayName.trim().charAt(0).toUpperCase() || "?";
+  const quickLinks = [
+    onOpenHousehold
+      ? {
+          label: "Household & invite",
+          detail: "Invite partners or sitters and manage members.",
+          onClick: onOpenHousehold,
+        }
+      : null,
+    onOpenPricing
+      ? {
+          label: "Plan & billing",
+          detail: "View your plan, trial or manage invoices.",
+          onClick: onOpenPricing,
+        }
+      : null,
+    onOpenAccount
+      ? {
+          label: "Account & data",
+          detail: "Export household data or delete your account.",
+          onClick: onOpenAccount,
+        }
+      : null,
+    onOpenLegal
+      ? {
+          label: "Privacy & terms",
+          detail: "Read our privacy policy and terms of service.",
+          onClick: onOpenLegal,
+        }
+      : null,
+  ].filter(Boolean) as { label: string; detail: string; onClick: () => void }[];
 
   return (
-    <div className="pt-4">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
-      >
-        ← Back
-      </button>
+    <div className="mx-auto max-w-[560px] pt-2">
+      {showBack && onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-6 flex items-center gap-1.5 text-sm font-medium text-warm-brown hover:opacity-70"
+        >
+          ← Back
+        </button>
+      )}
 
       <div className="mb-6">
         <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-text-muted">
           your account
         </p>
-        <h1 className="text-4xl font-bold font-fraunces text-warm-brown">
+        <h1 className="font-fraunces text-3xl font-bold text-warm-brown">
           Your profile
         </h1>
-        <p className="mt-2 text-sm text-text-muted">
-          Update how you appear to your household and manage sign-in security.
+        <p className="mt-1.5 text-sm text-text-muted">
+          Manage your pack, household identity, notifications and sign-in
+          security.
         </p>
       </div>
+
+      {quickLinks.length > 0 && (
+        <section className="mb-6 overflow-hidden rounded-3xl border border-warm-brown/10 bg-white shadow-sm">
+          <div className="divide-y divide-warm-brown/10">
+            {quickLinks.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={item.onClick}
+                className="flex min-h-[56px] w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-cream/70"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-warm-brown">
+                    {item.label}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-text-muted">
+                    {item.detail}
+                  </span>
+                </span>
+                <ChevronRightIcon className="h-4 w-4 shrink-0 text-text-muted" />
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {notice && (
         <p
@@ -335,8 +406,8 @@ export default function ProfileSettingsScreen({
                 initial
               )}
             </div>
-            <label className="absolute -bottom-1 -right-1 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-warm-brown text-[10px] text-white">
-              <span aria-hidden="true">✎</span>
+            <label className="absolute -bottom-2 -right-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-warm-brown text-white shadow-sm transition hover:opacity-90">
+              <PencilIcon className="h-4 w-4" />
               <span className="sr-only">Change profile photo</span>
               <input
                 type="file"
@@ -571,21 +642,6 @@ export default function ProfileSettingsScreen({
           {signingOutOthers ? "Signing out…" : "Sign out other sessions"}
         </button>
       </section>
-
-      {onOpenAccount && (
-        <button
-          type="button"
-          onClick={onOpenAccount}
-          className="w-full rounded-2xl border border-warm-brown/10 bg-light-tan p-4 text-left hover:bg-cream"
-        >
-          <span className="block text-sm font-semibold text-warm-brown">
-            Account & data →
-          </span>
-          <span className="mt-1 block text-xs text-text-muted">
-            Export household data, review your plan, or delete your account.
-          </span>
-        </button>
-      )}
 
       {confirmSignOutOthers && (
         <ConfirmDialog

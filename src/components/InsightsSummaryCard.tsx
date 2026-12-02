@@ -48,37 +48,7 @@ export default function InsightsSummaryCard({
     return { changed, total };
   }, [dogs, events, weightLogs]);
 
-  if (dogs.length === 0) return null;
-
-  if (summary.changed.length === 0) {
-    return (
-      <button
-        type="button"
-        onClick={onOpenInsights}
-        className="mb-5 w-full rounded-3xl border border-warm-brown/10 bg-white p-4 text-left shadow-sm transition active:scale-[0.99]"
-      >
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-light-tan text-lg">
-            ✨
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-              Insights
-            </p>
-            <p className="font-semibold text-text-dark">
-              Still learning your routine
-            </p>
-            <p className="mt-0.5 text-xs text-text-muted">
-              A few more days of logs will make the patterns useful.
-            </p>
-          </div>
-          <span className="text-warm-brown" aria-hidden="true">
-            →
-          </span>
-        </div>
-      </button>
-    );
-  }
+  if (dogs.length === 0 || summary.changed.length === 0) return null;
 
   const lead = summary.changed[0];
   const top = lead.insights[0];

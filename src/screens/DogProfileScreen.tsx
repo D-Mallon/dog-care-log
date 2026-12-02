@@ -31,6 +31,7 @@ import { recordInsightFeedback } from "../lib/insightFeedbackApi.ts";
 import { isDemoDog, resetDemoData } from "../lib/demoData.ts";
 import PottyDashboard from "../components/PottyDashboard.tsx";
 import HealthInsights from "../components/HealthInsights.tsx";
+import { DownloadIcon, PencilIcon, TrashIcon } from "../components/Icons.tsx";
 
 type DogProfileScreenProps = {
   dog: Dog;
@@ -121,6 +122,9 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [resettingDemo, setResettingDemo] = useState(false);
   const [confirmResetDemo, setConfirmResetDemo] = useState(false);
+  const [profileTab, setProfileTab] = useState<
+    "overview" | "history" | "weight"
+  >("overview");
 
   const sortedEvents = useMemo(
     () =>
@@ -363,9 +367,29 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
   }
 
   const displayImage = previewUrl ?? props.dog.dogImage;
+  const pottySummary = useMemo(
+    () => summarizePotty(props.events, props.dog),
+    [props.events, props.dog],
+  );
+  const collapsePotty =
+    (props.dog.trainingStage === "adult" ||
+      props.dog.trainingStage === "senior") &&
+    pottySummary.todayAccidents === 0;
+  const careDetails = [
+    { label: "Food", value: props.dog.foodType },
+    { label: "Feeding schedule", value: props.dog.feedingSchedule },
+    { label: "Coat", value: props.dog.coatType },
+    { label: "Allergies", value: props.dog.allergies },
+    { label: "Medications", value: props.dog.medications },
+    { label: "Medical notes", value: props.dog.medicalNotes },
+    { label: "Temperament", value: props.dog.temperamentNotes },
+    { label: "Notes", value: props.dog.notes },
+  ].filter((item): item is { label: string; value: string } =>
+    Boolean(item.value?.trim()),
+  );
 
   return (
-    <div className="pt-4">
+    <div className="mx-auto max-w-[600px] pt-2">
       {/* Profile Card */}
       <div className="w-full rounded-3xl p-6 bg-white border border-warm-brown/10 mb-6">
         {!isEditing ? (
@@ -483,11 +507,13 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
                 Edit profile
               </button>
               <button
+                type="button"
                 onClick={handleExport}
-                className="py-2.5 px-4 rounded-xl text-sm font-medium text-warm-brown border border-warm-brown/20 hover:bg-light-tan"
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-warm-brown/20 px-4 py-2.5 text-sm font-semibold text-warm-brown transition hover:bg-light-tan"
                 title="Download a care report"
               >
-                📥
+                <DownloadIcon className="h-4 w-4" />
+                <span>Export</span>
               </button>
             </div>
           </>
@@ -926,171 +952,270 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
         )}
       </div>
 
-      <PottyDashboard
-        summary={summarizePotty(props.events, props.dog)}
-        dogName={props.dog.dogName}
-      />
-
-      <HealthInsights
-        report={healthBaseline}
-        dogName={props.dog.dogName}
-        onFeedback={(insight, response) =>
-          recordInsightFeedback({
-            dogId: props.dog.dogId,
-            householdId: props.householdId,
-            insightKey: insight.id,
-            insightKind: insight.kind,
-            severity: insight.severity,
-            response,
-            userId: props.userIdInDB,
-          })
-        }
-      />
-
-      {/* Weight history */}
-      <div className="mb-6 p-4 rounded-2xl bg-light-tan">
-        <h2 className="mb-3 font-semibold">Weight history ⚖️</h2>
-
-        <form onSubmit={handleLogWeight} className="mb-3 flex gap-2">
-          <label htmlFor="new-weight" className="sr-only">
-            New weight in kilograms
-          </label>
-          <input
-            id="new-weight"
-            type="number"
-            min="0.1"
-            step="0.1"
-            inputMode="decimal"
-            value={weightInput}
-            onChange={(event) => setWeightInput(event.target.value)}
-            placeholder="New weight (kg)"
-            className="min-w-0 flex-1 rounded-xl border border-warm-brown/20 bg-white px-3 py-2 text-sm text-text-dark focus:outline-none focus:border-warm-brown"
-          />
+      <div
+        role="tablist"
+        aria-label="Dog profile sections"
+        className="mb-5 grid grid-cols-3 rounded-2xl bg-light-tan/60 p-1"
+      >
+        {[
+          { id: "overview" as const, label: "Overview" },
+          {
+            id: "history" as const,
+            label: `History (${sortedEvents.length})`,
+          },
+          { id: "weight" as const, label: "Weight & insights" },
+        ].map((tab) => (
           <button
-            type="submit"
-            disabled={weightPending}
-            className="shrink-0 rounded-xl bg-warm-brown px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={profileTab === tab.id}
+            onClick={() => setProfileTab(tab.id)}
+            className={`min-h-[40px] rounded-xl px-2 py-2 text-xs font-semibold transition ${
+              profileTab === tab.id
+                ? "bg-white text-warm-brown shadow-sm"
+                : "text-text-muted hover:text-warm-brown"
+            }`}
           >
-            {weightPending ? "Saving…" : "Log weight"}
+            {tab.label}
           </button>
-        </form>
-
-        {weightError && (
-          <p role="alert" className="mb-2 text-xs text-rose-700">
-            {weightError}
-          </p>
-        )}
-
-        {sortedWeights.length === 0 ? (
-          <p className="text-sm text-text-muted">No weight entries yet.</p>
-        ) : (
-          <div className="space-y-1">
-            {sortedWeights.map((weight) => (
-              <div key={weight.id} className="flex justify-between text-sm">
-                <span>{weight.weight} kg</span>
-                <span>{getTimeAgo(weight.recordedAt)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        ))}
       </div>
 
-      {/* Events */}
-      <div className="p-4 rounded-2xl bg-light-tan">
-        <h2 className="mb-3 font-semibold">Event history 🐾</h2>
+      {profileTab === "overview" && (
+        <div role="tabpanel" aria-label="Overview" className="space-y-5">
+          {careDetails.length > 0 && (
+            <section className="rounded-3xl border border-warm-brown/10 bg-white p-5 shadow-sm">
+              <h2 className="mb-3 font-fraunces text-lg font-bold text-warm-brown">
+                Care details
+              </h2>
+              <dl className="space-y-2.5">
+                {careDetails.map((item) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl bg-cream px-3.5 py-2.5"
+                  >
+                    <dt className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                      {item.label}
+                    </dt>
+                    <dd className="mt-0.5 text-sm text-text-dark">
+                      {item.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
 
-        {sortedEvents.slice(0, visibleEvents).map((event) => {
-          const c = EVENT_COLOURS[event.type] ?? {
-            bg: "bg-gray-50",
-            text: "text-gray-800",
-            emoji: "📋",
-          };
-
-          return (
-            <div
-              key={event.id}
-              className={`p-3 rounded-xl mb-2 ${c.bg}`}
-            >
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <span className={`font-medium ${c.text}`}>
-                    {c.emoji} {EVENT_DISPLAY[event.type]?.label ?? event.type}
-                    {event.type === "toilet" &&
-                      event.subtype &&
-                      ` ${event.subtype === "pee" ? "💧" : event.subtype === "poo" ? "💩" : ""}`}
-                    {event.type === "toilet" &&
-                      event.pottyOutcome === "success" &&
-                      " ✅"}
-                    {(event.isAccident ||
-                      event.pottyOutcome === "accident") &&
-                      " ⚠️"}
-                  </span>
-                  {event.note && (
-                    <p className="text-xs text-text-muted mt-1 italic">
-                      "{event.note}"
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-text-muted">
-                    {getTimeAgo(event.timestamp)}
-                  </span>
-                  {(props.isOwner || event.userId === props.userIdInDB) && (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setEditingEventId(event.id)}
-                        aria-label="Edit event"
-                        className="text-xs font-medium text-warm-brown hover:opacity-70"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteEventId(event.id)}
-                        aria-label="Delete event"
-                        className="text-xs text-rose-400 hover:text-rose-600"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  )}
-                </div>
+          {collapsePotty ? (
+            <details className="rounded-3xl border border-warm-brown/10 bg-white p-4 shadow-sm">
+              <summary className="cursor-pointer list-none text-sm font-semibold text-warm-brown">
+                Toilet & potty summary ▾
+              </summary>
+              <div className="mt-4">
+                <PottyDashboard
+                  summary={pottySummary}
+                  dogName={props.dog.dogName}
+                />
               </div>
-              <EventReactions
-                eventId={event.id}
-                reactions={props.reactions.filter(
-                  (reaction) => reaction.eventId === event.id,
-                )}
-                comments={props.comments.filter(
-                  (comment) => comment.eventId === event.id,
-                )}
-                currentUserId={props.userIdInDB}
-                members={props.members}
-                isOwner={props.isOwner}
-                onToggleReaction={(eventId, emoji) =>
-                  props.onToggleReaction(eventId, emoji)
-                }
-                onAddComment={(eventId, body) =>
-                  props.onAddComment(eventId, body)
-                }
-                onDeleteComment={(commentId) =>
-                  props.onDeleteComment(commentId)
-                }
+            </details>
+          ) : (
+            <PottyDashboard
+              summary={pottySummary}
+              dogName={props.dog.dogName}
+            />
+          )}
+        </div>
+      )}
+
+      {profileTab === "weight" && (
+        <div role="tabpanel" aria-label="Weight and insights" className="space-y-5">
+          {/* Weight history */}
+          <div className="rounded-3xl border border-warm-brown/10 bg-white p-5 shadow-sm">
+            <h2 className="mb-3 font-fraunces text-lg font-bold text-warm-brown">
+              Weight history
+            </h2>
+
+            <form onSubmit={handleLogWeight} className="mb-4 flex gap-2">
+              <label htmlFor="new-weight" className="sr-only">
+                New weight in kilograms
+              </label>
+              <input
+                id="new-weight"
+                type="number"
+                min="0.1"
+                step="0.1"
+                inputMode="decimal"
+                value={weightInput}
+                onChange={(event) => setWeightInput(event.target.value)}
+                placeholder="New weight (kg)"
+                className="min-w-0 flex-1 rounded-xl border border-warm-brown/20 bg-cream px-3 py-2.5 text-sm text-text-dark focus:border-warm-brown focus:outline-none"
               />
-            </div>
-          );
-        })}
+              <button
+                type="submit"
+                disabled={weightPending}
+                className="min-h-[42px] shrink-0 rounded-xl bg-warm-brown px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {weightPending ? "Saving…" : "Log weight"}
+              </button>
+            </form>
 
-        {sortedEvents.length > visibleEvents && (
-          <button
-            onClick={() => setVisibleEvents((v) => v + 10)}
-            className="w-full py-2 mt-2 rounded-lg text-sm font-medium text-warm-brown hover:bg-warm-brown/10 transition-colors"
-          >
-            Load more
-          </button>
-        )}
-      </div>
+            {weightError && (
+              <p role="alert" className="mb-3 text-xs text-rose-700">
+                {weightError}
+              </p>
+            )}
+
+            {sortedWeights.length === 0 ? (
+              <p className="text-sm text-text-muted">No weight entries yet.</p>
+            ) : (
+              <div className="divide-y divide-warm-brown/10">
+                {sortedWeights.map((weight) => (
+                  <div
+                    key={weight.id}
+                    className="flex justify-between py-2 text-sm first:pt-0 last:pb-0"
+                  >
+                    <span className="font-semibold text-text-dark">
+                      {weight.weight} kg
+                    </span>
+                    <span className="text-text-muted">
+                      {getTimeAgo(weight.recordedAt)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <HealthInsights
+            report={healthBaseline}
+            dogName={props.dog.dogName}
+            onFeedback={(insight, response) =>
+              recordInsightFeedback({
+                dogId: props.dog.dogId,
+                householdId: props.householdId,
+                insightKey: insight.id,
+                insightKind: insight.kind,
+                severity: insight.severity,
+                response,
+                userId: props.userIdInDB,
+              })
+            }
+          />
+        </div>
+      )}
+
+      {profileTab === "history" && (
+        <div
+          role="tabpanel"
+          aria-label="Event history"
+          className="rounded-3xl border border-warm-brown/10 bg-white p-5 shadow-sm"
+        >
+          <h2 className="mb-3 font-fraunces text-lg font-bold text-warm-brown">
+            Event history
+          </h2>
+
+          {sortedEvents.length === 0 ? (
+            <p className="rounded-2xl bg-cream px-4 py-5 text-center text-sm text-text-muted">
+              No care events logged for {props.dog.dogName} yet.
+            </p>
+          ) : (
+            <>
+              {sortedEvents.slice(0, visibleEvents).map((event) => {
+                const c = EVENT_COLOURS[event.type] ?? {
+                  bg: "bg-gray-50",
+                  text: "text-gray-800",
+                  emoji: "📋",
+                };
+
+                return (
+                  <div
+                    key={event.id}
+                    className={`mb-2.5 rounded-2xl p-3.5 ${c.bg}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <span className={`text-sm font-semibold ${c.text}`}>
+                          {c.emoji}{" "}
+                          {EVENT_DISPLAY[event.type]?.label ?? event.type}
+                          {event.type === "toilet" &&
+                            event.subtype &&
+                            ` ${event.subtype === "pee" ? "💧" : event.subtype === "poo" ? "💩" : ""}`}
+                          {event.type === "toilet" &&
+                            event.pottyOutcome === "success" &&
+                            " ✅"}
+                          {(event.isAccident ||
+                            event.pottyOutcome === "accident") &&
+                            " ⚠️"}
+                        </span>
+                        <p className="mt-0.5 text-xs text-text-muted">
+                          {getTimeAgo(event.timestamp)}
+                        </p>
+                        {event.note && (
+                          <p className="mt-1 text-xs italic text-text-dark">
+                            “{event.note}”
+                          </p>
+                        )}
+                      </div>
+                      {(props.isOwner || event.userId === props.userIdInDB) && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingEventId(event.id)}
+                            aria-label="Edit event"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-warm-brown transition hover:bg-white/70"
+                          >
+                            <PencilIcon className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteEventId(event.id)}
+                            aria-label="Delete event"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-500 transition hover:bg-white/70 hover:text-rose-700"
+                          >
+                            <TrashIcon className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    <EventReactions
+                      eventId={event.id}
+                      reactions={props.reactions.filter(
+                        (reaction) => reaction.eventId === event.id,
+                      )}
+                      comments={props.comments.filter(
+                        (comment) => comment.eventId === event.id,
+                      )}
+                      currentUserId={props.userIdInDB}
+                      members={props.members}
+                      isOwner={props.isOwner}
+                      onToggleReaction={(eventId, emoji) =>
+                        props.onToggleReaction(eventId, emoji)
+                      }
+                      onAddComment={(eventId, body) =>
+                        props.onAddComment(eventId, body)
+                      }
+                      onDeleteComment={(commentId) =>
+                        props.onDeleteComment(commentId)
+                      }
+                    />
+                  </div>
+                );
+              })}
+
+              {sortedEvents.length > visibleEvents && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleEvents((v) => v + 10)}
+                  className="mt-2 w-full rounded-xl py-2.5 text-sm font-semibold text-warm-brown transition-colors hover:bg-warm-brown/10"
+                >
+                  Load more
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {confirmDeleteEventId && (
         <Modal

@@ -73,7 +73,14 @@ a {
   max-width: 480px;
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 1rem 1rem calc(6.2rem + env(safe-area-inset-bottom));
+  padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  #root {
+    max-width: 960px;
+    padding: 1rem 1.5rem calc(6.5rem + env(safe-area-inset-bottom));
+  }
 }
 
 :focus-visible {
