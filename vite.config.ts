@@ -25,8 +25,8 @@ export default defineConfig({
         lang: "en",
         dir: "ltr",
         categories: ["lifestyle", "health", "productivity"],
-        theme_color: "#7c5c3e",
-        background_color: "#fdf6ee",
+        theme_color: "#6d4f38",
+        background_color: "#faf6ef",
         icons: [
           {
             src: "/icon-192.png",

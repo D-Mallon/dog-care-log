@@ -1,16 +1,13 @@
 import { supabase } from "./supabase.ts";
-
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+import { validateImageFile } from "./imageValidation.ts";
 
 export async function uploadAvatar(
   file: File,
   userId: string,
 ): Promise<string> {
-  if (!file.type.startsWith("image/")) {
-    throw new Error("Choose an image file.");
-  }
-  if (file.size > MAX_AVATAR_BYTES) {
-    throw new Error("Choose an image smaller than 5 MB.");
+  const validationError = validateImageFile(file);
+  if (validationError) {
+    throw new Error(validationError);
   }
 
   const path = `${userId}/${crypto.randomUUID()}`;

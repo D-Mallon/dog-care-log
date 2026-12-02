@@ -6,11 +6,17 @@ import ErrorToast from "./ErrorToast.tsx";
 import NoticeToast from "./NoticeToast.tsx";
 import OfflineBanner from "./OfflineBanner.tsx";
 
+export type NoticeAction = {
+  label: string;
+  onClick: () => void;
+};
+
 type AppChromeProps = {
   children: ReactNode;
   errorMessage: string | null;
   onDismissError: () => void;
   noticeMessage?: string | null;
+  noticeAction?: NoticeAction | null;
   onDismissNotice?: () => void;
   currentScreen: Screen;
   displayName: string;
@@ -18,6 +24,7 @@ type AppChromeProps = {
   avatarUrl?: string;
   householdName?: string;
   onNavigate: (screen: Screen) => void;
+  onLogCare?: () => void;
   onLogout: () => void;
 };
 
@@ -33,6 +40,7 @@ export default function AppChrome({
   errorMessage,
   onDismissError,
   noticeMessage,
+  noticeAction,
   onDismissNotice,
   currentScreen,
   displayName,
@@ -40,6 +48,7 @@ export default function AppChrome({
   avatarUrl,
   householdName,
   onNavigate,
+  onLogCare,
   onLogout,
 }: AppChromeProps) {
   return (
@@ -53,10 +62,19 @@ export default function AppChrome({
         onLogout={onLogout}
       />
       {children}
-      <BottomNav active={activeTabFor(currentScreen)} onNavigate={onNavigate} />
+      <BottomNav
+        active={activeTabFor(currentScreen)}
+        onNavigate={onNavigate}
+        onLogCare={onLogCare}
+      />
       <OfflineBanner />
       {noticeMessage && onDismissNotice && (
-        <NoticeToast message={noticeMessage} onDismiss={onDismissNotice} />
+        <NoticeToast
+          message={noticeMessage}
+          actionLabel={noticeAction?.label}
+          onAction={noticeAction?.onClick}
+          onDismiss={onDismissNotice}
+        />
       )}
       <ErrorToast message={errorMessage} onDismiss={onDismissError} />
     </>

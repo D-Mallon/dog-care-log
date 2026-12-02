@@ -51,7 +51,7 @@ export default function AuthScreen({
   }, [onPasswordUpdated]);
 
   return (
-    <div className="min-h-screen bg-cream bg-auth-pattern flex flex-col items-center justify-center p-8">
+    <div className="min-h-[calc(100dvh-7.5rem)] bg-auth-pattern flex flex-col items-center justify-center px-4 py-8">
       <div className="text-center mb-10">
         <div className="w-16 h-16 rounded-3xl bg-warm-brown flex items-center justify-center mx-auto mb-4 text-3xl">
           🐾
@@ -77,16 +77,16 @@ export default function AuthScreen({
             variables: {
               default: {
                 colors: {
-                  brand: "#7c5c3e",
-                  brandAccent: "#a0785a",
+                  brand: "#6d4f38",
+                  brandAccent: "#8b674c",
                   brandButtonText: "white",
-                  inputBackground: "#fdf6ee",
-                  inputBorder: "rgba(124, 92, 62, 0.2)",
-                  inputBorderFocus: "#7c5c3e",
-                  inputBorderHover: "#a0785a",
-                  inputText: "#3b2a1a",
-                  inputLabelText: "#6f5946",
-                  inputPlaceholder: "#8a6f58",
+                  inputBackground: "#faf6ef",
+                  inputBorder: "rgba(109, 79, 56, 0.2)",
+                  inputBorderFocus: "#6d4f38",
+                  inputBorderHover: "#8b674c",
+                  inputText: "#2f261f",
+                  inputLabelText: "#756557",
+                  inputPlaceholder: "#8a7868",
                 },
                 radii: {
                   borderRadiusButton: "12px",

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import type {
   CareEvent,
+  Dog,
   EventType,
   PottyCue,
   PottyLocation,
   PottyOutcome,
 } from "../types/core.ts";
 import { supabase } from "../lib/supabase.ts";
+import { EVENT_OPTIONS } from "../lib/eventMeta.ts";
 import {
   fromDateTimeLocalValue,
   isFutureDateTime,
@@ -15,107 +17,18 @@ import {
 
 type LogEventScreenProps = {
   selectedDogId: string | null;
+  dogs?: Dog[];
+  onSelectDog?: (dogId: string) => void;
   onSubmitEvent: (event: CareEvent) => void;
   userIdInDB: string;
 };
-
-const EVENT_OPTIONS: {
-  value: EventType;
-  label: string;
-  emoji: string;
-  colour: string;
-  bg: string;
-  border: string;
-  text: string;
-}[] = [
-  {
-    value: "feed",
-    label: "Fed",
-    emoji: "🍖",
-    colour: "#92400e",
-    bg: "#fef3c7",
-    border: "#92400e",
-    text: "#92400e",
-  },
-  {
-    value: "walk",
-    label: "Walked",
-    emoji: "🦮",
-    colour: "#065f46",
-    bg: "#d1fae5",
-    border: "#065f46",
-    text: "#065f46",
-  },
-  {
-    value: "toilet",
-    label: "Toilet",
-    emoji: "🌿",
-    colour: "#78350f",
-    bg: "#fef9c3",
-    border: "#78350f",
-    text: "#78350f",
-  },
-  {
-    value: "meds",
-    label: "Meds",
-    emoji: "💊",
-    colour: "#9f1239",
-    bg: "#ffe4e6",
-    border: "#9f1239",
-    text: "#9f1239",
-  },
-  {
-    value: "sick",
-    label: "Sick",
-    emoji: "🤒",
-    colour: "#b91c1c",
-    bg: "#fee2e2",
-    border: "#b91c1c",
-    text: "#b91c1c",
-  },
-  {
-    value: "nap_time",
-    label: "Nap Time",
-    emoji: "😴",
-    colour: "#4c0519",
-    bg: "#fce7f3",
-    border: "#4c0519",
-    text: "#4c0519",
-  },
-  {
-    value: "play_time",
-    label: "Play Time",
-    emoji: "🎾",
-    colour: "#1d4ed8",
-    bg: "#dbeafe",
-    border: "#1d4ed8",
-    text: "#1d4ed8",
-  },
-  {
-    value: "water",
-    label: "Water",
-    emoji: "💧",
-    colour: "#0e7490",
-    bg: "#cffafe",
-    border: "#0e7490",
-    text: "#0e7490",
-  },
-  {
-    value: "grooming",
-    label: "Grooming",
-    emoji: "✂️",
-    colour: "#9a3412",
-    bg: "#ffedd5",
-    border: "#9a3412",
-    text: "#9a3412",
-  },
-];
 
 const labelClass =
   "block text-xs font-semibold text-text-muted uppercase tracking-widest mb-2";
 
 export default function LogEventScreen(props: LogEventScreenProps) {
-  const [selectedDogId] = useState<string>(props.selectedDogId || "");
+  const selectedDogId = props.selectedDogId ?? "";
+  const selectedDog = props.dogs?.find((dog) => dog.dogId === selectedDogId);
   const [selectedEvent, setSelectedEvent] = useState<EventType | "">("");
   const [selectedSubtypes, setSelectedSubtypes] = useState<("pee" | "poo")[]>(
     [],
@@ -137,7 +50,12 @@ export default function LogEventScreen(props: LogEventScreenProps) {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!selectedDogId || !selectedEvent || isSubmitting) {
+    if (!selectedDogId) {
+      setFormError("Choose a dog before logging an event.");
+      return;
+    }
+
+    if (!selectedEvent || isSubmitting) {
       return;
     }
 
@@ -218,6 +136,7 @@ export default function LogEventScreen(props: LogEventScreenProps) {
         timestamp: newEvent.timestamp,
         userId: newEvent.userId,
         note: newEvent.note ?? null,
+        isAccident: newEvent.isAccident ?? false,
         pottyOutcome: newEvent.pottyOutcome ?? null,
         pottyLocation: newEvent.pottyLocation ?? null,
         pottyCue: newEvent.pottyCue ?? null,
@@ -236,15 +155,52 @@ export default function LogEventScreen(props: LogEventScreenProps) {
   }
 
   return (
-    <div className="pt-4">
-      <div className="mb-8">
+    <div className="mx-auto max-w-[480px] pt-2">
+      <div className="mb-6">
         <p className="text-xs font-semibold tracking-widest uppercase text-text-muted mb-1">
           what happened?
         </p>
-        <h1 className="text-4xl font-bold font-fraunces text-warm-brown m-0">
-          Log an Event
+        <h1 className="text-3xl font-bold font-fraunces text-warm-brown m-0">
+          {selectedDog ? `Log care for ${selectedDog.dogName}` : "Log an Event"}
         </h1>
       </div>
+
+      {props.dogs && props.dogs.length > 1 && props.onSelectDog && (
+        <div className="mb-6">
+          <p className={labelClass}>Which dog?</p>
+          <div className="flex flex-wrap gap-2">
+            {props.dogs.map((dog) => {
+              const active = dog.dogId === selectedDogId;
+              return (
+                <button
+                  key={dog.dogId}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => props.onSelectDog?.(dog.dogId)}
+                  className={`flex min-h-[42px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
+                    active
+                      ? "border-warm-brown bg-warm-brown text-white"
+                      : "border-warm-brown/15 bg-white text-text-dark hover:bg-light-tan"
+                  }`}
+                >
+                  <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-light-tan text-xs text-warm-brown">
+                    {dog.dogImage ? (
+                      <img
+                        src={dog.dogImage}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      dog.dogName.charAt(0).toUpperCase()
+                    )}
+                  </span>
+                  {dog.dogName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit}>
         <div className="mb-6">
@@ -256,7 +212,7 @@ export default function LogEventScreen(props: LogEventScreenProps) {
                 <label
                   key={option.value}
                   className={`flex items-center gap-3 px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all duration-150 ${
-                    isSelected ? "border-warm-brown/50" : "border-warm-brown/12"
+                    isSelected ? "border-warm-brown/50" : "border-warm-brown/15"
                   }`}
                   style={{
                     backgroundColor: isSelected ? option.bg : "white",
@@ -329,7 +285,7 @@ export default function LogEventScreen(props: LogEventScreenProps) {
                 className={`flex items-center gap-3 px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all duration-150 ${
                   selectedSubtypes.includes("pee")
                     ? "border-warm-brown/50"
-                    : "border-warm-brown/12"
+                    : "border-warm-brown/15"
                 }`}
                 style={{
                   backgroundColor: selectedSubtypes.includes("pee")
@@ -367,7 +323,7 @@ export default function LogEventScreen(props: LogEventScreenProps) {
                 className={`flex items-center gap-3 px-4 py-3 rounded-2xl border-2 cursor-pointer transition-all duration-150 ${
                   selectedSubtypes.includes("poo")
                     ? "border-warm-brown/50"
-                    : "border-warm-brown/12"
+                    : "border-warm-brown/15"
                 }`}
                 style={{
                   backgroundColor: selectedSubtypes.includes("poo")
@@ -498,9 +454,9 @@ export default function LogEventScreen(props: LogEventScreenProps) {
 
         <button
           type="submit"
-          disabled={!selectedEvent || isSubmitting}
+          disabled={!selectedDogId || !selectedEvent || isSubmitting}
           className={`w-full py-3.5 rounded-xl text-base font-semibold transition-all duration-150 ${
-            selectedEvent && !isSubmitting
+            selectedDogId && selectedEvent && !isSubmitting
               ? "bg-warm-brown text-white hover:opacity-90 active:scale-98"
               : "bg-warm-brown/30 text-white cursor-not-allowed"
           }`}

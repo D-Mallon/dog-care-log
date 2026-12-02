@@ -18,8 +18,9 @@ import ProfileSettingsScreen from "./screens/ProfileSettingsScreen.tsx";
 import InsightsScreen from "./screens/InsightsScreen.tsx";
 import InsightsSummaryCard from "./components/InsightsSummaryCard.tsx";
 import OnboardingChecklist from "./components/OnboardingChecklist.tsx";
-import OnDutyCard from "./components/OnDutyCard.tsx";
-import AppChrome from "./components/AppChrome.tsx";
+import EditEventModal from "./components/EditEventModal.tsx";
+import { PencilIcon, TrashIcon } from "./components/Icons.tsx";
+import AppChrome, { type NoticeAction } from "./components/AppChrome.tsx";
 import FullScreenMessage from "./components/FullScreenMessage.tsx";
 import SplashScreen from "./components/SplashScreen.tsx";
 import Modal from "./components/Modal.tsx";
@@ -139,6 +140,9 @@ function App() {
   const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<
     string | null
   >(null);
+  const [editingHomeEventId, setEditingHomeEventId] = useState<string | null>(
+    null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(
     detectRecoveryRedirect,
@@ -149,6 +153,7 @@ function App() {
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [noticeAction, setNoticeAction] = useState<NoticeAction | null>(null);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const currentUserIdRef = useRef<string | null>(null);
   const hasLoadedDataRef = useRef(false);
@@ -192,6 +197,11 @@ function App() {
         joinedAt: member.joinedAt ?? null,
       })),
     [members],
+  );
+
+  const todayTasks = useMemo(
+    () => getTodayPlan(schedules, completions),
+    [schedules, completions],
   );
 
   const resetDomainState = useCallback(() => {
@@ -274,85 +284,71 @@ function App() {
         Boolean(userId) && currentUserIdRef.current !== userId;
 
       try {
-        const { data: dogsData, error: dogsError } = await supabase
-          .from("Dogs")
-          .select()
-          .eq("householdId", activeHousehold.id);
+        const [dogsResult, nextSchedules, memberResult] = await Promise.all([
+          supabase.from("Dogs").select().eq("householdId", activeHousehold.id),
+          listSchedules(activeHousehold.id),
+          supabase
+            .from("HouseholdMember")
+            .select("householdId,userId,role,status,joinedAt,displayName")
+            .eq("householdId", activeHousehold.id),
+        ]);
 
-        if (dogsError) throw dogsError;
+        if (dogsResult.error) throw dogsResult.error;
         if (isStale()) return;
 
-        const nextDogs = (dogsData ?? []) as Dog[];
+        const nextDogs = (dogsResult.data ?? []) as Dog[];
         setDogs(nextDogs);
-
-        const dogIds = nextDogs.map((dog) => dog.dogId);
-        let nextEvents: CareEvent[] = [];
-        let nextWeights: WeightLog[] = [];
-
-        if (dogIds.length > 0) {
-          const { data: eventsData, error: eventsError } = await supabase
-            .from("DogEvent")
-            .select()
-            .in("dogId", dogIds);
-
-          if (eventsError) throw eventsError;
-          if (isStale()) return;
-          nextEvents = (eventsData ?? []) as CareEvent[];
-          setEvents(nextEvents);
-
-          const { data: weightData, error: weightError } = await supabase
-            .from("WeightLog")
-            .select()
-            .in("dogId", dogIds);
-
-          if (weightError) throw weightError;
-          if (isStale()) return;
-          nextWeights = (weightData ?? []) as WeightLog[];
-          setWeightLogs(nextWeights);
-        } else {
-          setEvents([]);
-          setWeightLogs([]);
-        }
-
-        const eventIds = nextEvents.map((event) => event.id);
-        const social = await listEventSocial(eventIds);
-        setReactions(social.reactions);
-        setComments(social.comments);
-
-        const nextSchedules = await listSchedules(activeHousehold.id);
         setSchedules(nextSchedules);
-        if (nextSchedules.length > 0) {
-          const today = new Date();
-          const weekAgo = new Date(today);
-          weekAgo.setDate(today.getDate() - 7);
-          const dateKey = (date: Date) =>
-            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-          const nextCompletions = await listCompletions(
-            nextSchedules.map((schedule) => schedule.id),
-            dateKey(weekAgo),
-            dateKey(today),
-          );
-          setCompletions(nextCompletions);
-        } else {
-          setCompletions([]);
-        }
 
-        const { data: memberData, error: memberError } = await supabase
-          .from("HouseholdMember")
-          .select(
-            "householdId,userId,role,status,joinedAt,displayName",
-          )
-          .eq("householdId", activeHousehold.id);
-
-        if (isStale()) return;
-        if (memberError) {
-          console.error("Error loading household members:", memberError);
+        if (memberResult.error) {
+          console.error("Error loading household members:", memberResult.error);
           setErrorMessage(
             "Couldn't load the household member list. Pull to refresh or try again.",
           );
         } else {
-          setMembers((memberData ?? []) as HouseholdMember[]);
+          setMembers((memberResult.data ?? []) as HouseholdMember[]);
         }
+
+        const dogIds = nextDogs.map((dog) => dog.dogId);
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(today.getDate() - 7);
+        const dateKey = (date: Date) =>
+          `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+        const [eventsResult, weightResult, nextCompletions] = await Promise.all(
+          [
+            dogIds.length > 0
+              ? supabase.from("DogEvent").select().in("dogId", dogIds)
+              : Promise.resolve({ data: [] as CareEvent[], error: null }),
+            dogIds.length > 0
+              ? supabase.from("WeightLog").select().in("dogId", dogIds)
+              : Promise.resolve({ data: [] as WeightLog[], error: null }),
+            nextSchedules.length > 0
+              ? listCompletions(
+                  nextSchedules.map((schedule) => schedule.id),
+                  dateKey(weekAgo),
+                  dateKey(today),
+                )
+              : Promise.resolve([] as CareTaskCompletion[]),
+          ],
+        );
+
+        if (eventsResult.error) throw eventsResult.error;
+        if (weightResult.error) throw weightResult.error;
+        if (isStale()) return;
+
+        const nextEvents = (eventsResult.data ?? []) as CareEvent[];
+        const nextWeights = (weightResult.data ?? []) as WeightLog[];
+        setEvents(nextEvents);
+        setWeightLogs(nextWeights);
+        setCompletions(nextCompletions);
+
+        const eventIds = nextEvents.map((event) => event.id);
+        const social = await listEventSocial(eventIds);
+        if (isStale()) return;
+        setReactions(social.reactions);
+        setComments(social.comments);
 
         if (userId) {
           saveHouseholdSnapshot(userId, {
@@ -587,9 +583,25 @@ function App() {
     }
   }, []);
 
+  const showNotice = useCallback(
+    (message: string, action: NoticeAction | null = null) => {
+      setNoticeMessage(message);
+      setNoticeAction(action);
+    },
+    [],
+  );
+
+  const dismissNotice = useCallback(() => {
+    setNoticeMessage(null);
+    setNoticeAction(null);
+  }, []);
+
   useEffect(() => {
     if (!noticeMessage) return;
-    const timeout = window.setTimeout(() => setNoticeMessage(null), 7000);
+    const timeout = window.setTimeout(() => {
+      setNoticeMessage(null);
+      setNoticeAction(null);
+    }, 7000);
     return () => window.clearTimeout(timeout);
   }, [noticeMessage]);
 
@@ -653,6 +665,32 @@ function App() {
       return;
     }
     changeScreen("addDog");
+  }
+
+  function handleOnboardingNavigate(
+    screen: "addDog" | "logEvent" | "schedules" | "household" | "insights",
+  ) {
+    if (screen === "addDog") {
+      handleAddDogClick();
+      return;
+    }
+
+    if (screen === "logEvent") {
+      const targetDogId =
+        dogs.find((dog) => dog.dogId === selectedDogId)?.dogId ??
+        dogs[0]?.dogId ??
+        null;
+      if (!targetDogId) {
+        setNoticeMessage("Add a dog first before logging care.");
+        handleAddDogClick();
+        return;
+      }
+      setSelectedDogId(targetDogId);
+      changeScreen("logEvent");
+      return;
+    }
+
+    changeScreen(screen);
   }
 
   function handleDataFromChildNewDog() {
@@ -742,6 +780,14 @@ function App() {
 
       if (error) throw error;
       setEvents((previousEvents) => [...previousEvents, newEvent]);
+      const label = EVENT_DISPLAY[eventType]?.label ?? eventType;
+      showNotice(`Logged ${label} for ${getDogNameById(dogId)}.`, {
+        label: "Undo",
+        onClick: () => {
+          dismissNotice();
+          void handleDeleteEvent(newEvent.id);
+        },
+      });
     } catch (error) {
       console.error("Error inserting quick event:", error);
       setErrorMessage("Couldn't save that event. Please try again.");
@@ -786,6 +832,16 @@ function App() {
       if (error) throw error;
       setEvents((previousEvents) => [...previousEvents, newEvent]);
       setQuickToiletDogId(null);
+      showNotice(
+        `Logged ${subtype}${isAccident ? " accident" : ""} for ${getDogNameById(dogId)}.`,
+        {
+          label: "Undo",
+          onClick: () => {
+            dismissNotice();
+            void handleDeleteEvent(newEvent.id);
+          },
+        },
+      );
     } catch (error) {
       console.error("Error inserting quick toilet event:", error);
       setErrorMessage("Couldn't save that toilet event. Please try again.");
@@ -1016,14 +1072,51 @@ function App() {
     const scheduleIdSet = new Set(scheduleIds);
 
     try {
-      await setTaskGroupCompletion(
-        scheduleIds,
-        dueDate,
-        done,
-        currentUserId,
-      );
       if (done) {
         const completedAt = new Date().toISOString();
+        const loggedEvents: CareEvent[] = tasks.map((task) => ({
+          id: crypto.randomUUID(),
+          dogId: task.schedule.dogId,
+          type: task.schedule.type,
+          timestamp: completedAt,
+          userId: currentUserId,
+          note: task.schedule.title,
+          ...(task.schedule.type === "toilet"
+            ? { isAccident: false, pottyOutcome: "success" as const }
+            : {}),
+        }));
+
+        const { error: eventInsertError } = await supabase
+          .from("DogEvent")
+          .insert(
+            loggedEvents.map((event) => ({
+              id: event.id,
+              dogId: event.dogId,
+              type: event.type,
+              timestamp: event.timestamp,
+              userId: event.userId,
+              note: event.note ?? null,
+              isAccident: event.isAccident ?? false,
+              pottyOutcome: event.pottyOutcome ?? null,
+            })),
+          );
+
+        if (eventInsertError) throw eventInsertError;
+
+        const eventIdsBySchedule: Record<string, string> = {};
+        tasks.forEach((task, index) => {
+          eventIdsBySchedule[task.schedule.id] = loggedEvents[index].id;
+        });
+
+        await setTaskGroupCompletion(
+          scheduleIds,
+          dueDate,
+          true,
+          currentUserId,
+          eventIdsBySchedule,
+        );
+
+        setEvents((previous) => [...previous, ...loggedEvents]);
         setCompletions((previous) => [
           ...previous.filter(
             (completion) =>
@@ -1038,9 +1131,26 @@ function App() {
             dueDate,
             completedBy: currentUserId,
             completedAt,
+            eventId: eventIdsBySchedule[scheduleId],
           })),
         ]);
+
+        const loggedIds = loggedEvents.map((event) => event.id);
+        const taskLabel = tasks[0].schedule.title;
+        showNotice(`Completed ${taskLabel} & logged care.`, {
+          label: "Undo",
+          onClick: () => {
+            dismissNotice();
+            void (async () => {
+              await handleToggleTasks(tasks, false);
+              for (const eventId of loggedIds) {
+                await handleDeleteEvent(eventId);
+              }
+            })();
+          },
+        });
       } else {
+        await setTaskGroupCompletion(scheduleIds, dueDate, false, currentUserId);
         setCompletions((previous) =>
           previous.filter(
             (completion) =>
@@ -1141,7 +1251,11 @@ function App() {
     email: claims?.email,
     avatarUrl: claims?.avatarUrl,
     householdName: household?.name,
+    noticeMessage,
+    noticeAction,
+    onDismissNotice: dismissNotice,
     onNavigate: changeScreen,
+    onLogCare: () => handleOnboardingNavigate("logEvent"),
     onLogout: () => void handleSignOut(),
   };
 
@@ -1193,10 +1307,12 @@ function App() {
       return (
         <AppChrome
           {...chromeProps}
+          onLogCare={undefined}
           errorMessage={errorMessage}
           onDismissError={() => setErrorMessage(null)}
         >
           <ProfileSettingsScreen
+            showBack
             onBack={() => goBack("home")}
             onUpdated={() => void refreshAccountClaims()}
           />
@@ -1245,32 +1361,43 @@ function App() {
       return eventDate === todayDate;
     });
 
+    const editingHomeEvent =
+      sortedEvents.find((event) => event.id === editingHomeEventId) ?? null;
+
     return (
       <AppChrome
         {...chromeProps}
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
-        noticeMessage={noticeMessage}
-        onDismissNotice={() => setNoticeMessage(null)}
       >
-        <div className="mb-5">
-          <p className="text-xs font-medium tracking-wide text-text-muted">
-            {new Date().getHours() < 12
-              ? "Good morning"
-              : new Date().getHours() < 18
-                ? "Good afternoon"
-                : "Good evening"}
-          </p>
-          <h1 className="mt-1 text-[2.15rem] font-bold leading-tight font-fraunces text-warm-brown">
-            Here’s today
-          </h1>
-          <p className="mt-1 text-sm text-text-muted">
-            {new Date().toLocaleDateString(undefined, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </p>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="text-xs font-medium tracking-wide text-text-muted">
+              {new Date().getHours() < 12
+                ? "Good morning"
+                : new Date().getHours() < 18
+                  ? "Good afternoon"
+                  : "Good evening"}{" "}
+              ·{" "}
+              {new Date().toLocaleDateString(undefined, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </p>
+            <h1 className="mt-0.5 font-fraunces text-[1.95rem] font-bold leading-tight text-warm-brown">
+              Here’s today
+            </h1>
+          </div>
+          {dogs.length > 0 && (
+            <button
+              type="button"
+              onClick={handleAddDogClick}
+              className="min-h-[38px] rounded-xl border border-warm-brown/20 bg-white px-3 py-1.5 text-xs font-semibold text-warm-brown transition hover:bg-light-tan"
+            >
+              + Add a dog
+            </button>
+          )}
         </div>
 
         <OnboardingChecklist
@@ -1279,236 +1406,257 @@ function App() {
           schedules={schedules}
           members={members}
           weightLogs={weightLogs}
-          onNavigate={changeScreen}
+          onNavigate={handleOnboardingNavigate}
         />
 
-        <OnDutyCard
-          tasks={getTodayPlan(schedules, completions)}
-          members={members}
-          currentUserId={currentUserId}
-          onTakeTask={(task) => void handleTakeTask(task)}
-          onOpenPlan={() => changeScreen("schedules")}
-        />
-
-        {dogs.length > 0 && (
-          <div className="mb-5">
-            <TodayPlan
-              tasks={getTodayPlan(schedules, completions)}
-              dogs={dogs.map((dog) => ({
-                dogId: dog.dogId,
-                dogName: dog.dogName,
-              }))}
-              members={members}
-              currentUserId={currentUserId}
-              onToggle={(groupTasks, done) =>
-                void handleToggleTasks(groupTasks, done)
-              }
-              onAddSchedule={() => changeScreen("schedules")}
-            />
-          </div>
-        )}
-
-        <InsightsSummaryCard
-          dogs={dogs}
-          events={events}
-          weightLogs={weightLogs}
-          onOpenInsights={() => changeScreen("insights")}
-        />
-
-        <div className="mb-3 flex items-end justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-              Your household
-            </p>
-            <h2 className="font-fraunces text-xl font-bold text-warm-brown">
-              The dogs
-            </h2>
-          </div>
-          {dogs.length > 0 && (
-            <button
-              type="button"
-              onClick={handleAddDogClick}
-              className="rounded-xl border border-warm-brown/20 px-3 py-2 text-xs font-semibold text-warm-brown hover:bg-light-tan"
-            >
-              + Add a dog
-            </button>
-          )}
-        </div>
-
-        <div className="mb-7 flex flex-col gap-4">
-          {dogs.length === 0 ? (
-            <div className="rounded-3xl border border-warm-brown/10 bg-white p-5 text-center">
-              <p className="text-3xl" aria-hidden="true">
-                🐾
-              </p>
-              <h2 className="mt-2 font-fraunces text-lg font-bold text-warm-brown">
-                Start with your dog
-              </h2>
-              <p className="mt-1 text-sm text-text-muted">
-                Add a name, a breed and a photo. You can fill in the rest later.
-              </p>
-              <button
-                type="button"
-                onClick={handleAddDogClick}
-                className="mt-4 rounded-xl bg-warm-brown px-4 py-2.5 text-sm font-semibold text-white"
-              >
-                Add your first dog
-              </button>
-            </div>
-          ) : (
-            dogs.map((dog) => {
-              const lastFedTimestamp = getTheDogsLastEventTime(dog.dogId, "feed");
-              const lastWalkTimestamp = getTheDogsLastEventTime(dog.dogId, "walk");
-              const lastToiletTimestamp = getTheDogsLastEventTime(dog.dogId, "toilet");
-              const lastMedsTimestamp = getTheDogsLastEventTime(dog.dogId, "meds");
-
-              return (
-                <DogStatusCard
-                  key={dog.dogId}
-                  dogName={dog.dogName}
-                  dogImage={dog.dogImage}
-                  insightCount={dogInsightCounts[dog.dogId]}
-                  isDemo={isDemoDog(dog)}
-                  lastFedHours={
-                    lastFedTimestamp
-                      ? getTimeAgo(lastFedTimestamp)
-                      : "Nothing recorded yet."
-                  }
-                  numOfEventsToday={getNumberOfEventsForDog(dog.dogId)}
-                  onViewProfile={() => handleViewProfile(dog.dogId)}
-                  lastWalkMinutes={
-                    lastWalkTimestamp
-                      ? getTimeAgo(lastWalkTimestamp)
-                      : "Nothing recorded yet."
-                  }
-                  lastToiletHours={
-                    lastToiletTimestamp
-                      ? getTimeAgo(lastToiletTimestamp)
-                      : "Nothing recorded yet."
-                  }
-                  lastMedsHours={
-                    lastMedsTimestamp
-                      ? getTimeAgo(lastMedsTimestamp)
-                      : "Nothing recorded yet."
-                  }
-                  feedUrgency={getCareUrgency(lastFedTimestamp, "feed")}
-                  walkUrgency={getCareUrgency(lastWalkTimestamp, "walk")}
-                  toiletUrgency={getCareUrgency(lastToiletTimestamp, "toilet")}
-                  medsUrgency={getCareUrgency(lastMedsTimestamp, "meds")}
-                  quickLogPending={quickLogPending}
-                  onLogEvent={() => {
-                    setSelectedDogId(dog.dogId);
-                    changeScreen("logEvent");
-                  }}
-                  onQuickLog={(eventType) =>
-                    void handleQuickLog(dog.dogId, eventType)
-                  }
-                />
-              );
-            })
-          )}
-        </div>
-
-        {dogs.length > 0 && todaysEvents.length > 0 && (
-          <section className="mb-2">
-            <div className="mb-3 flex items-end justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                  Lately
+        <div className="space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
+          <div className="space-y-4 lg:col-span-7">
+            {dogs.length === 0 ? (
+              <div className="rounded-3xl border border-warm-brown/10 bg-white p-6 text-center shadow-sm">
+                <p className="text-3xl" aria-hidden="true">
+                  🐾
                 </p>
-                <h2 className="font-fraunces text-xl font-bold text-warm-brown">
-                  Recent activity
+                <h2 className="mt-2 font-fraunces text-lg font-bold text-warm-brown">
+                  Start with your dog
                 </h2>
-              </div>
-              {todaysEvents.length > 3 && (
+                <p className="mt-1 text-sm text-text-muted">
+                  Add a name, a breed and a photo. You can fill in the rest
+                  later.
+                </p>
                 <button
                   type="button"
-                  onClick={() => setShowAllActivity((value) => !value)}
-                  className="text-xs font-semibold text-warm-brown underline underline-offset-2"
+                  onClick={handleAddDogClick}
+                  className="mt-4 rounded-xl bg-warm-brown px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
                 >
-                  {showAllActivity ? "Show less" : `View all ${todaysEvents.length}`}
+                  Add your first dog
                 </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              dogs.map((dog) => {
+                const lastFedTimestamp = getTheDogsLastEventTime(
+                  dog.dogId,
+                  "feed",
+                );
+                const lastWalkTimestamp = getTheDogsLastEventTime(
+                  dog.dogId,
+                  "walk",
+                );
+                const lastToiletTimestamp = getTheDogsLastEventTime(
+                  dog.dogId,
+                  "toilet",
+                );
+                const lastMedsTimestamp = getTheDogsLastEventTime(
+                  dog.dogId,
+                  "meds",
+                );
 
-            <div className="space-y-2">
-              {(showAllActivity ? todaysEvents : todaysEvents.slice(0, 3)).map(
-                (event) => {
-                  const eventReactions = reactions.filter(
-                    (reaction) => reaction.eventId === event.id,
-                  );
-                  const eventComments = comments.filter(
-                    (comment) => comment.eventId === event.id,
-                  );
+                return (
+                  <DogStatusCard
+                    key={dog.dogId}
+                    dogId={dog.dogId}
+                    dogName={dog.dogName}
+                    dogImage={dog.dogImage}
+                    insightCount={dogInsightCounts[dog.dogId]}
+                    isDemo={isDemoDog(dog)}
+                    lastFedHours={
+                      lastFedTimestamp ? getTimeAgo(lastFedTimestamp) : "Not yet"
+                    }
+                    numOfEventsToday={getNumberOfEventsForDog(dog.dogId)}
+                    onViewProfile={() => handleViewProfile(dog.dogId)}
+                    lastWalkMinutes={
+                      lastWalkTimestamp
+                        ? getTimeAgo(lastWalkTimestamp)
+                        : "Not yet"
+                    }
+                    lastToiletHours={
+                      lastToiletTimestamp
+                        ? getTimeAgo(lastToiletTimestamp)
+                        : "Not yet"
+                    }
+                    lastMedsHours={
+                      lastMedsTimestamp
+                        ? getTimeAgo(lastMedsTimestamp)
+                        : "Not yet"
+                    }
+                    feedUrgency={getCareUrgency(lastFedTimestamp, "feed")}
+                    walkUrgency={getCareUrgency(lastWalkTimestamp, "walk")}
+                    toiletUrgency={getCareUrgency(
+                      lastToiletTimestamp,
+                      "toilet",
+                    )}
+                    medsUrgency={getCareUrgency(lastMedsTimestamp, "meds")}
+                    quickLogPending={quickLogPending}
+                    onLogEvent={() => {
+                      setSelectedDogId(dog.dogId);
+                      changeScreen("logEvent");
+                    }}
+                    onQuickLog={(eventType) =>
+                      void handleQuickLog(dog.dogId, eventType)
+                    }
+                  />
+                );
+              })
+            )}
+          </div>
 
-                  return (
-                    <div
-                      key={event.id}
-                      className="rounded-2xl border border-warm-brown/10 bg-white p-3"
+          <div className="space-y-5 lg:col-span-5">
+            <InsightsSummaryCard
+              dogs={dogs}
+              events={events}
+              weightLogs={weightLogs}
+              onOpenInsights={() => changeScreen("insights")}
+            />
+
+            {dogs.length > 0 && (
+              <TodayPlan
+                tasks={todayTasks}
+                dogs={dogs.map((dog) => ({
+                  dogId: dog.dogId,
+                  dogName: dog.dogName,
+                }))}
+                members={members}
+                currentUserId={currentUserId}
+                onToggle={(groupTasks, done) =>
+                  void handleToggleTasks(groupTasks, done)
+                }
+                onTakeTask={(task) => void handleTakeTask(task)}
+                onAddSchedule={() => changeScreen("schedules")}
+              />
+            )}
+
+            {dogs.length > 0 && todaysEvents.length > 0 && (
+              <section>
+                <div className="mb-3 flex items-end justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                      Lately
+                    </p>
+                    <h2 className="font-fraunces text-xl font-bold text-warm-brown">
+                      Recent activity
+                    </h2>
+                  </div>
+                  {todaysEvents.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllActivity((value) => !value)}
+                      className="text-xs font-semibold text-warm-brown underline underline-offset-2"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-text-dark">
-                            {getDogNameById(event.dogId)} ·{" "}
-                            {EVENT_DISPLAY[event.type]?.label ?? event.type}
-                            {event.type === "toilet" &&
-                              event.subtype &&
-                              ` ${event.subtype === "pee" ? "💧" : event.subtype === "poo" ? "💩" : ""}`}
-                            {event.type === "toilet" &&
-                              event.pottyOutcome === "success" &&
-                              " ✅"}
-                            {(event.isAccident ||
-                              event.pottyOutcome === "accident") &&
-                              " ⚠️"}
-                          </p>
-                          <p className="mt-0.5 text-xs text-text-muted">
-                            {getMemberLabel(members, event.userId, currentUserId)} ·{" "}
-                            {getTimeAgo(event.timestamp)}
-                          </p>
-                        </div>
-                        {(isHouseholdOwnerUser ||
-                          event.userId === currentUserId) && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteEventId(event.id)}
-                            aria-label="Delete event"
-                            className="shrink-0 rounded-lg p-1 text-xs text-rose-400 hover:text-rose-600"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
+                      {showAllActivity
+                        ? "Show less"
+                        : `View all ${todaysEvents.length}`}
+                    </button>
+                  )}
+                </div>
 
-                      <details className="mt-2">
-                        <summary className="cursor-pointer list-none text-xs font-medium text-warm-brown">
-                          {eventReactions.length > 0 || eventComments.length > 0
-                            ? `${eventReactions.length} reactions · ${eventComments.length} comments`
-                            : "React or leave a note"}
-                        </summary>
-                        <EventReactions
-                          eventId={event.id}
-                          reactions={eventReactions}
-                          comments={eventComments}
-                          currentUserId={currentUserId}
-                          members={members}
-                          isOwner={isHouseholdOwnerUser}
-                          onToggleReaction={(eventId, emoji) =>
-                            void handleToggleReaction(eventId, emoji)
-                          }
-                          onAddComment={(eventId, body) =>
-                            void handleAddComment(eventId, body)
-                          }
-                          onDeleteComment={(commentId) =>
-                            void handleDeleteComment(commentId)
-                          }
-                        />
-                      </details>
-                    </div>
-                  );
-                },
-              )}
-            </div>
-          </section>
+                <div className="space-y-2">
+                  {(showAllActivity
+                    ? todaysEvents
+                    : todaysEvents.slice(0, 3)
+                  ).map((event) => {
+                    const eventReactions = reactions.filter(
+                      (reaction) => reaction.eventId === event.id,
+                    );
+                    const eventComments = comments.filter(
+                      (comment) => comment.eventId === event.id,
+                    );
+
+                    return (
+                      <div
+                        key={event.id}
+                        className="rounded-2xl border border-warm-brown/10 bg-white p-3.5 shadow-sm"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-text-dark">
+                              {getDogNameById(event.dogId)} ·{" "}
+                              {EVENT_DISPLAY[event.type]?.label ?? event.type}
+                              {event.type === "toilet" &&
+                                event.subtype &&
+                                ` ${event.subtype === "pee" ? "💧" : event.subtype === "poo" ? "💩" : ""}`}
+                              {event.type === "toilet" &&
+                                event.pottyOutcome === "success" &&
+                                " ✅"}
+                              {(event.isAccident ||
+                                event.pottyOutcome === "accident") &&
+                                " ⚠️"}
+                            </p>
+                            <p className="mt-0.5 text-xs text-text-muted">
+                              {getMemberLabel(
+                                members,
+                                event.userId,
+                                currentUserId,
+                              )}{" "}
+                              · {getTimeAgo(event.timestamp)}
+                            </p>
+                            {event.note && (
+                              <p className="mt-1.5 rounded-xl bg-cream px-2.5 py-1.5 text-xs italic text-text-dark">
+                                “{event.note}”
+                              </p>
+                            )}
+                          </div>
+                          {(isHouseholdOwnerUser ||
+                            event.userId === currentUserId) && (
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingHomeEventId(event.id)}
+                                aria-label="Edit event"
+                                className="flex h-9 w-9 items-center justify-center rounded-xl text-text-muted transition hover:bg-light-tan hover:text-warm-brown"
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteEventId(event.id)}
+                                aria-label="Delete event"
+                                className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              >
+                                <TrashIcon className="h-4 w-4" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <details className="mt-2">
+                          <summary className="cursor-pointer list-none text-xs font-medium text-warm-brown">
+                            {eventReactions.length > 0 ||
+                            eventComments.length > 0
+                              ? `${eventReactions.length} reactions · ${eventComments.length} comments`
+                              : "React or leave a note"}
+                          </summary>
+                          <EventReactions
+                            eventId={event.id}
+                            reactions={eventReactions}
+                            comments={eventComments}
+                            currentUserId={currentUserId}
+                            members={members}
+                            isOwner={isHouseholdOwnerUser}
+                            onToggleReaction={(eventId, emoji) =>
+                              void handleToggleReaction(eventId, emoji)
+                            }
+                            onAddComment={(eventId, body) =>
+                              void handleAddComment(eventId, body)
+                            }
+                            onDeleteComment={(commentId) =>
+                              void handleDeleteComment(commentId)
+                            }
+                          />
+                        </details>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+
+        {editingHomeEvent && (
+          <EditEventModal
+            event={editingHomeEvent}
+            onClose={() => setEditingHomeEventId(null)}
+            onSaved={() => void loadHouseholdData(household, claims.sub ?? "")}
+          />
         )}
 
         <footer className="mt-8 flex flex-wrap justify-center gap-x-3 gap-y-2 border-t border-warm-brown/10 pt-4 text-[11px] text-text-muted">
@@ -1644,15 +1792,19 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <button
-          type="button"
-          onClick={() => goBack("home")}
-          className="mb-6 px-4 py-2 rounded-lg bg-warm-brown text-white font-bold"
-        >
-          Home
-        </button>
+        <div className="mx-auto max-w-[480px]">
+          <button
+            type="button"
+            onClick={() => goBack("home")}
+            className="mb-4 flex items-center gap-1.5 text-sm font-medium text-warm-brown transition-opacity hover:opacity-70"
+          >
+            ← Back
+          </button>
+        </div>
         <LogEventScreen
           selectedDogId={selectedDogId}
+          dogs={dogs}
+          onSelectDog={setSelectedDogId}
           onSubmitEvent={handleDataFromChildNewEvent}
           userIdInDB={claims.sub}
         />
@@ -1667,13 +1819,15 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <button
-          type="button"
-          onClick={() => goBack("home")}
-          className="mb-6 px-4 py-2 rounded-lg bg-warm-brown text-white font-bold"
-        >
-          Home
-        </button>
+        <div className="mx-auto max-w-[480px]">
+          <button
+            type="button"
+            onClick={() => goBack("home")}
+            className="mb-4 flex items-center gap-1.5 text-sm font-medium text-warm-brown transition-opacity hover:opacity-70"
+          >
+            ← Back
+          </button>
+        </div>
         <RegisterNewDogScreen
           householdId={household.id}
           onSubmitDog={handleDataFromChildNewDog}
@@ -1705,13 +1859,15 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <button
-          type="button"
-          onClick={() => goBack("home")}
-          className="flex items-center gap-1.5 text-sm font-medium text-warm-brown mb-6 hover:opacity-70 transition-opacity"
-        >
-          ← Back
-        </button>
+        <div className="mx-auto max-w-[600px]">
+          <button
+            type="button"
+            onClick={() => goBack("home")}
+            className="mb-4 flex items-center gap-1.5 text-sm font-medium text-warm-brown transition-opacity hover:opacity-70"
+          >
+            ← Back
+          </button>
+        </div>
         <DogProfileScreen
           dog={selectedDog}
           events={selectedDogEvents}
@@ -1753,21 +1909,23 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <HouseholdScreen
-          householdName={household.name}
-          inviteCode={household.inviteCode}
-          currentUserId={currentUserId}
-          isOwner={isHouseholdOwnerUser}
-          members={memberViews}
-          isLoading={false}
-          error={null}
-          onBack={() => goBack("home")}
-          onCopyCode={handleCopyInviteCode}
-          onRename={handleRenameHousehold}
-          onRegenerateCode={handleRegenerateInviteCode}
-          onRemoveMember={handleRemoveMember}
-          onLeave={handleLeaveHousehold}
-        />
+        <div className="mx-auto max-w-[560px]">
+          <HouseholdScreen
+            householdName={household.name}
+            inviteCode={household.inviteCode}
+            currentUserId={currentUserId}
+            isOwner={isHouseholdOwnerUser}
+            members={memberViews}
+            isLoading={false}
+            error={null}
+            onBack={() => goBack("home")}
+            onCopyCode={handleCopyInviteCode}
+            onRename={handleRenameHousehold}
+            onRegenerateCode={handleRegenerateInviteCode}
+            onRemoveMember={handleRemoveMember}
+            onLeave={handleLeaveHousehold}
+          />
+        </div>
       </AppChrome>
     );
   }
@@ -1779,17 +1937,19 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <PricingScreen
-          currentPlan={billingSummary?.entitlement.plan ?? null}
-          isEntitled={billingSummary?.entitlement.isEntitled ?? false}
-          isOwner={billingSummary?.isOwner ?? isHouseholdOwnerUser}
-          isLoading={billingLoading}
-          error={billingError}
-          onSelectPlan={(plan) => void handleSelectPlan(plan)}
-          onManageBilling={() => void handleManageBilling()}
-          onRetry={() => void loadBilling(household)}
-          onBack={() => goBack("home")}
-        />
+        <div className="mx-auto max-w-[560px]">
+          <PricingScreen
+            currentPlan={billingSummary?.entitlement.plan ?? null}
+            isEntitled={billingSummary?.entitlement.isEntitled ?? false}
+            isOwner={billingSummary?.isOwner ?? isHouseholdOwnerUser}
+            isLoading={billingLoading}
+            error={billingError}
+            onSelectPlan={(plan) => void handleSelectPlan(plan)}
+            onManageBilling={() => void handleManageBilling()}
+            onRetry={() => void loadBilling(household)}
+            onBack={() => goBack("home")}
+          />
+        </div>
       </AppChrome>
     );
   }
@@ -1844,14 +2004,16 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <InsightsScreen
-          dogs={dogs}
-          events={events}
-          weightLogs={weightLogs}
-          householdId={household.id}
-          userId={claims.sub}
-          onAddDog={handleAddDogClick}
-        />
+        <div className="mx-auto max-w-[600px]">
+          <InsightsScreen
+            dogs={dogs}
+            events={events}
+            weightLogs={weightLogs}
+            householdId={household.id}
+            userId={claims.sub}
+            onAddDog={handleAddDogClick}
+          />
+        </div>
       </AppChrome>
     );
   }
@@ -1864,8 +2026,10 @@ function App() {
         onDismissError={() => setErrorMessage(null)}
       >
         <ProfileSettingsScreen
-          onBack={() => goBack("account")}
+          onOpenHousehold={() => changeScreen("household")}
+          onOpenPricing={() => changeScreen("pricing")}
           onOpenAccount={() => changeScreen("account")}
+          onOpenLegal={() => handleOpenLegal("privacy")}
           onUpdated={() => {
             void loadHouseholdData(household, claims.sub ?? "");
             void refreshAccountClaims();
@@ -1882,23 +2046,25 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <AccountScreen
-          email={claims.email ?? ""}
-          householdName={household.name}
-          planLabel={
-            billingSummary?.entitlement.plan
-              ? billingSummary.entitlement.plan.charAt(0).toUpperCase() +
-                billingSummary.entitlement.plan.slice(1)
-              : "Free"
-          }
-          isOwner={isHouseholdOwnerUser}
-          isEntitled={billingSummary?.entitlement.isEntitled ?? false}
-          isDeleting={isDeletingAccount}
-          onExport={handleExportAllData}
-          onDelete={handleDeleteAccount}
-          onBack={() => goBack("home")}
-          onOpenProfile={() => changeScreen("profile")}
-        />
+        <div className="mx-auto max-w-[560px]">
+          <AccountScreen
+            email={claims.email ?? ""}
+            householdName={household.name}
+            planLabel={
+              billingSummary?.entitlement.plan
+                ? billingSummary.entitlement.plan.charAt(0).toUpperCase() +
+                  billingSummary.entitlement.plan.slice(1)
+                : "Free"
+            }
+            isOwner={isHouseholdOwnerUser}
+            isEntitled={billingSummary?.entitlement.isEntitled ?? false}
+            isDeleting={isDeletingAccount}
+            onExport={handleExportAllData}
+            onDelete={handleDeleteAccount}
+            onBack={() => goBack("home")}
+            onOpenProfile={() => changeScreen("profile")}
+          />
+        </div>
       </AppChrome>
     );
   }
@@ -1910,7 +2076,9 @@ function App() {
         errorMessage={errorMessage}
         onDismissError={() => setErrorMessage(null)}
       >
-        <LegalScreen initialTab={legalTab} onBack={() => goBack("home")} />
+        <div className="mx-auto max-w-[560px]">
+          <LegalScreen initialTab={legalTab} onBack={() => goBack("home")} />
+        </div>
       </AppChrome>
     );
   }
