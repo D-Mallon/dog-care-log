@@ -425,8 +425,7 @@ export default function ProfileSettingsScreen({
               </div>
               <p className="mt-2 text-xs leading-relaxed text-text-muted">
                 A confirmation link is sent to the new address. The change is
-                not active until you open it. Email delivery is still being
-                configured, so if the link does not arrive, try again later.
+                not active until you open it.
               </p>
             </form>
           )}

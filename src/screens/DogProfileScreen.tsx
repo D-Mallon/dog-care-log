@@ -11,9 +11,10 @@ import type {
   TrainingStage,
   WeightLog,
 } from "../types/core.ts";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import getTimeAgo from "../lib/utils.ts";
-import { EVENT_DISPLAY } from "../lib/eventMeta.ts";
+import { EVENT_COLOURS, EVENT_DISPLAY } from "../lib/eventMeta.ts";
+import { validateImageFile } from "../lib/imageValidation.ts";
 import {
   buildDogExportCsv,
   dogExportFilename,
@@ -48,20 +49,6 @@ type DogProfileScreenProps = {
   onToggleReaction: (eventId: string, emoji: string) => void;
   onAddComment: (eventId: string, body: string) => void;
   onDeleteComment: (commentId: string) => void;
-};
-const EVENT_COLOURS: Record<
-  string,
-  { bg: string; text: string; emoji: string }
-> = {
-  feed: { bg: "bg-amber-50", text: "text-amber-800", emoji: "🍖" },
-  walk: { bg: "bg-green-50", text: "text-green-800", emoji: "🦮" },
-  toilet: { bg: "bg-yellow-50", text: "text-yellow-800", emoji: "🌿" },
-  meds: { bg: "bg-rose-50", text: "text-rose-800", emoji: "💊" },
-  sick: { bg: "bg-red-50", text: "text-red-800", emoji: "🤒" },
-  nap_time: { bg: "bg-purple-50", text: "text-purple-800", emoji: "😴" },
-  play_time: { bg: "bg-blue-50", text: "text-blue-800", emoji: "🎾" },
-  water: { bg: "bg-cyan-50", text: "text-cyan-800", emoji: "💧" },
-  grooming: { bg: "bg-orange-50", text: "text-orange-800", emoji: "✂️" },
 };
 
 export default function DogProfileScreen(props: DogProfileScreenProps) {
@@ -135,28 +122,51 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
   const [resettingDemo, setResettingDemo] = useState(false);
   const [confirmResetDemo, setConfirmResetDemo] = useState(false);
 
-  const sortedEvents = [...props.events].sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+  const sortedEvents = useMemo(
+    () =>
+      [...props.events].sort(
+        (a, b) =>
+          new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+      ),
+    [props.events],
   );
 
   const editingEvent =
     sortedEvents.find((event) => event.id === editingEventId) ?? null;
 
-  const sortedWeights = [...props.weightLogs].sort(
-    (a, b) =>
-      new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
+  const sortedWeights = useMemo(
+    () =>
+      [...props.weightLogs].sort(
+        (a, b) =>
+          new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
+      ),
+    [props.weightLogs],
   );
 
   const latestWeight = sortedWeights[0]?.weight ?? props.dog.weight;
   const ageLabel = dogAgeLabel(props.dog);
-  const healthBaseline = buildHealthBaseline(
-    props.dog,
-    props.events,
-    props.weightLogs,
+  const healthBaseline = useMemo(
+    () => buildHealthBaseline(props.dog, props.events, props.weightLogs),
+    [props.dog, props.events, props.weightLogs],
   );
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
+    if (file) {
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        setSaveError(validationError);
+        e.target.value = "";
+        return;
+      }
+    }
+    setSaveError(null);
     setNewDogImageFile(file);
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
@@ -453,9 +463,21 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
               </button>
             )}
 
+            {saveError && (
+              <p
+                role="alert"
+                className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              >
+                {saveError}
+              </p>
+            )}
+
             <div className="flex gap-2">
               <button
-                onClick={() => setIsEditing(true)}
+                onClick={() => {
+                  setSaveError(null);
+                  setIsEditing(true);
+                }}
                 className="flex-1 py-2.5 rounded-xl text-sm font-medium text-warm-brown border border-warm-brown/20 hover:bg-light-tan"
               >
                 Edit profile
@@ -851,7 +873,8 @@ export default function DogProfileScreen(props: DogProfileScreenProps) {
               </button>
               <button
                 type="submit"
-                className="flex-1 py-3 rounded-xl text-sm font-semibold bg-warm-brown text-white hover:opacity-90"
+                disabled={isSubmitting}
+                className="flex-1 py-3 rounded-xl text-sm font-semibold bg-warm-brown text-white hover:opacity-90 disabled:opacity-50"
               >
                 {isSubmitting ? "Saving..." : "Save"}
               </button>

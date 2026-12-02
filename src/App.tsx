@@ -194,6 +194,11 @@ function App() {
     [members],
   );
 
+  const todayTasks = useMemo(
+    () => getTodayPlan(schedules, completions),
+    [schedules, completions],
+  );
+
   const resetDomainState = useCallback(() => {
     setDogs([]);
     setEvents([]);
@@ -274,85 +279,71 @@ function App() {
         Boolean(userId) && currentUserIdRef.current !== userId;
 
       try {
-        const { data: dogsData, error: dogsError } = await supabase
-          .from("Dogs")
-          .select()
-          .eq("householdId", activeHousehold.id);
+        const [dogsResult, nextSchedules, memberResult] = await Promise.all([
+          supabase.from("Dogs").select().eq("householdId", activeHousehold.id),
+          listSchedules(activeHousehold.id),
+          supabase
+            .from("HouseholdMember")
+            .select("householdId,userId,role,status,joinedAt,displayName")
+            .eq("householdId", activeHousehold.id),
+        ]);
 
-        if (dogsError) throw dogsError;
+        if (dogsResult.error) throw dogsResult.error;
         if (isStale()) return;
 
-        const nextDogs = (dogsData ?? []) as Dog[];
+        const nextDogs = (dogsResult.data ?? []) as Dog[];
         setDogs(nextDogs);
-
-        const dogIds = nextDogs.map((dog) => dog.dogId);
-        let nextEvents: CareEvent[] = [];
-        let nextWeights: WeightLog[] = [];
-
-        if (dogIds.length > 0) {
-          const { data: eventsData, error: eventsError } = await supabase
-            .from("DogEvent")
-            .select()
-            .in("dogId", dogIds);
-
-          if (eventsError) throw eventsError;
-          if (isStale()) return;
-          nextEvents = (eventsData ?? []) as CareEvent[];
-          setEvents(nextEvents);
-
-          const { data: weightData, error: weightError } = await supabase
-            .from("WeightLog")
-            .select()
-            .in("dogId", dogIds);
-
-          if (weightError) throw weightError;
-          if (isStale()) return;
-          nextWeights = (weightData ?? []) as WeightLog[];
-          setWeightLogs(nextWeights);
-        } else {
-          setEvents([]);
-          setWeightLogs([]);
-        }
-
-        const eventIds = nextEvents.map((event) => event.id);
-        const social = await listEventSocial(eventIds);
-        setReactions(social.reactions);
-        setComments(social.comments);
-
-        const nextSchedules = await listSchedules(activeHousehold.id);
         setSchedules(nextSchedules);
-        if (nextSchedules.length > 0) {
-          const today = new Date();
-          const weekAgo = new Date(today);
-          weekAgo.setDate(today.getDate() - 7);
-          const dateKey = (date: Date) =>
-            `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-          const nextCompletions = await listCompletions(
-            nextSchedules.map((schedule) => schedule.id),
-            dateKey(weekAgo),
-            dateKey(today),
-          );
-          setCompletions(nextCompletions);
-        } else {
-          setCompletions([]);
-        }
 
-        const { data: memberData, error: memberError } = await supabase
-          .from("HouseholdMember")
-          .select(
-            "householdId,userId,role,status,joinedAt,displayName",
-          )
-          .eq("householdId", activeHousehold.id);
-
-        if (isStale()) return;
-        if (memberError) {
-          console.error("Error loading household members:", memberError);
+        if (memberResult.error) {
+          console.error("Error loading household members:", memberResult.error);
           setErrorMessage(
             "Couldn't load the household member list. Pull to refresh or try again.",
           );
         } else {
-          setMembers((memberData ?? []) as HouseholdMember[]);
+          setMembers((memberResult.data ?? []) as HouseholdMember[]);
         }
+
+        const dogIds = nextDogs.map((dog) => dog.dogId);
+        const today = new Date();
+        const weekAgo = new Date(today);
+        weekAgo.setDate(today.getDate() - 7);
+        const dateKey = (date: Date) =>
+          `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+        const [eventsResult, weightResult, nextCompletions] = await Promise.all(
+          [
+            dogIds.length > 0
+              ? supabase.from("DogEvent").select().in("dogId", dogIds)
+              : Promise.resolve({ data: [] as CareEvent[], error: null }),
+            dogIds.length > 0
+              ? supabase.from("WeightLog").select().in("dogId", dogIds)
+              : Promise.resolve({ data: [] as WeightLog[], error: null }),
+            nextSchedules.length > 0
+              ? listCompletions(
+                  nextSchedules.map((schedule) => schedule.id),
+                  dateKey(weekAgo),
+                  dateKey(today),
+                )
+              : Promise.resolve([] as CareTaskCompletion[]),
+          ],
+        );
+
+        if (eventsResult.error) throw eventsResult.error;
+        if (weightResult.error) throw weightResult.error;
+        if (isStale()) return;
+
+        const nextEvents = (eventsResult.data ?? []) as CareEvent[];
+        const nextWeights = (weightResult.data ?? []) as WeightLog[];
+        setEvents(nextEvents);
+        setWeightLogs(nextWeights);
+        setCompletions(nextCompletions);
+
+        const eventIds = nextEvents.map((event) => event.id);
+        const social = await listEventSocial(eventIds);
+        if (isStale()) return;
+        setReactions(social.reactions);
+        setComments(social.comments);
 
         if (userId) {
           saveHouseholdSnapshot(userId, {
@@ -653,6 +644,32 @@ function App() {
       return;
     }
     changeScreen("addDog");
+  }
+
+  function handleOnboardingNavigate(
+    screen: "addDog" | "logEvent" | "schedules" | "household" | "insights",
+  ) {
+    if (screen === "addDog") {
+      handleAddDogClick();
+      return;
+    }
+
+    if (screen === "logEvent") {
+      const targetDogId =
+        dogs.find((dog) => dog.dogId === selectedDogId)?.dogId ??
+        dogs[0]?.dogId ??
+        null;
+      if (!targetDogId) {
+        setNoticeMessage("Add a dog first before logging care.");
+        handleAddDogClick();
+        return;
+      }
+      setSelectedDogId(targetDogId);
+      changeScreen("logEvent");
+      return;
+    }
+
+    changeScreen(screen);
   }
 
   function handleDataFromChildNewDog() {
@@ -1279,11 +1296,11 @@ function App() {
           schedules={schedules}
           members={members}
           weightLogs={weightLogs}
-          onNavigate={changeScreen}
+          onNavigate={handleOnboardingNavigate}
         />
 
         <OnDutyCard
-          tasks={getTodayPlan(schedules, completions)}
+          tasks={todayTasks}
           members={members}
           currentUserId={currentUserId}
           onTakeTask={(task) => void handleTakeTask(task)}
@@ -1293,7 +1310,7 @@ function App() {
         {dogs.length > 0 && (
           <div className="mb-5">
             <TodayPlan
-              tasks={getTodayPlan(schedules, completions)}
+              tasks={todayTasks}
               dogs={dogs.map((dog) => ({
                 dogId: dog.dogId,
                 dogName: dog.dogName,
@@ -1647,9 +1664,9 @@ function App() {
         <button
           type="button"
           onClick={() => goBack("home")}
-          className="mb-6 px-4 py-2 rounded-lg bg-warm-brown text-white font-bold"
+          className="flex items-center gap-1.5 text-sm font-medium text-warm-brown mb-6 hover:opacity-70 transition-opacity"
         >
-          Home
+          ← Back
         </button>
         <LogEventScreen
           selectedDogId={selectedDogId}
@@ -1670,9 +1687,9 @@ function App() {
         <button
           type="button"
           onClick={() => goBack("home")}
-          className="mb-6 px-4 py-2 rounded-lg bg-warm-brown text-white font-bold"
+          className="flex items-center gap-1.5 text-sm font-medium text-warm-brown mb-6 hover:opacity-70 transition-opacity"
         >
-          Home
+          ← Back
         </button>
         <RegisterNewDogScreen
           householdId={household.id}

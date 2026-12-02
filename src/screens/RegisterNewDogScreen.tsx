@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   ActivityLevel,
   Dog,
@@ -9,6 +9,7 @@ import type {
 import { supabase } from "../lib/supabase.ts";
 import BreedCombobox from "../components/BreedCombobox.tsx";
 import { ageYearsFromDateOfBirth } from "../lib/dogProfile.ts";
+import { validateImageFile } from "../lib/imageValidation.ts";
 
 type AddDogScreenProps = {
   onSubmitDog: (newDog: Dog) => void;
@@ -47,8 +48,23 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0] ?? null;
+    if (file) {
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        setSubmitError(validationError);
+        e.target.value = "";
+        return;
+      }
+    }
+    setSubmitError(null);
     setNewDogImageFile(file);
     setPreviewUrl(file ? URL.createObjectURL(file) : null);
   }
@@ -64,6 +80,8 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
     setIsSubmitting(true);
     setSubmitError(null);
 
+    let uploadedImagePath: string | null = null;
+
     try {
       let newDogImageUrl = "";
 
@@ -74,6 +92,7 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
           .upload(filePath, newDogImageFile);
 
         if (uploadError) throw uploadError;
+        uploadedImagePath = filePath;
 
         const { data } = supabase.storage
           .from("dog-images")
@@ -135,7 +154,12 @@ export default function RegisterNewDogScreen(props: AddDogScreenProps) {
         notes: newDogNotes.trim() || null,
       });
 
-      if (dogError) throw dogError;
+      if (dogError) {
+        if (uploadedImagePath) {
+          void supabase.storage.from("dog-images").remove([uploadedImagePath]);
+        }
+        throw dogError;
+      }
 
       if (newDogWeight !== null) {
         const { error: weightError } = await supabase
