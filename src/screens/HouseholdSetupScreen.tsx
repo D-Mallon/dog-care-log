@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase.ts";
+import { trackEvent } from "../lib/analytics.ts";
 import type { Household } from "../types/core.ts";
 
 type HouseholdSetupScreenProps = {
@@ -35,6 +36,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
       return;
     }
 
+    trackEvent("household_created");
     props.onHouseholdReady(data as Household);
   }
 
@@ -57,6 +59,7 @@ export default function HouseholdSetupScreen(props: HouseholdSetupScreenProps) {
       return;
     }
 
+    trackEvent("household_joined");
     props.onHouseholdReady(data as Household);
   }
 

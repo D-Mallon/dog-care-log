@@ -39,6 +39,12 @@ import type {
 } from "./types/core.ts";
 import { supabase } from "./lib/supabase.ts";
 import { isSupabaseConfigured, envErrorMessage } from "./lib/env.ts";
+import {
+  identifyUser,
+  resetAnalytics,
+  trackEvent,
+  trackScreen,
+} from "./lib/analytics.ts";
 import getTimeAgo from "./lib/utils.ts";
 import { EVENT_DISPLAY } from "./lib/eventMeta.ts";
 import { getCareUrgency } from "./lib/careStatus.ts";
@@ -451,6 +457,7 @@ function App() {
             }
           : null;
         currentUserIdRef.current = nextClaims?.sub ?? null;
+        if (nextClaims?.sub) identifyUser(nextClaims.sub);
         setClaims(nextClaims);
       } catch (error) {
         console.error("Error initialising auth:", error);
@@ -475,6 +482,7 @@ function App() {
         const previousUserId = currentUserIdRef.current;
         if (previousUserId) clearHouseholdSnapshot(previousUserId);
         currentUserIdRef.current = null;
+        resetAnalytics();
         setClaims(null);
         resetDomainState();
         return;
@@ -500,7 +508,11 @@ function App() {
       const nextUserId = nextClaims?.sub ?? null;
       if (nextUserId !== currentUserIdRef.current) {
         currentUserIdRef.current = nextUserId;
-        if (nextUserId) resetDomainState();
+        if (nextUserId) {
+          identifyUser(nextUserId);
+          if (event === "SIGNED_IN") trackEvent("auth_signed_in");
+          resetDomainState();
+        }
       }
       setClaims(nextClaims);
     });
@@ -510,6 +522,13 @@ function App() {
       subscription.unsubscribe();
     };
   }, [resetDomainState]);
+
+  useEffect(() => {
+    trackScreen(currentScreen);
+    if (currentScreen === "pricing") {
+      trackEvent("pricing_viewed");
+    }
+  }, [currentScreen]);
 
   useEffect(() => {
     if (!claims?.sub) {
@@ -648,6 +667,11 @@ function App() {
 
   function handleDataFromChildNewEvent(careEvent: CareEvent) {
     setEvents((previousEvents) => [...previousEvents, careEvent]);
+    trackEvent("care_event_logged", {
+      event_type: careEvent.type,
+      via: "form",
+      is_first_event: events.length === 0,
+    });
     changeScreen("home", { replace: true });
   }
 
@@ -694,6 +718,7 @@ function App() {
   }
 
   function handleDataFromChildNewDog() {
+    trackEvent("dog_added", { dog_count: dogs.length + 1 });
     if (household) {
       void loadHouseholdData(household, claims?.sub ?? "");
     }
@@ -780,6 +805,11 @@ function App() {
 
       if (error) throw error;
       setEvents((previousEvents) => [...previousEvents, newEvent]);
+      trackEvent("care_event_logged", {
+        event_type: eventType,
+        via: "quick",
+        is_first_event: events.length === 0,
+      });
       const label = EVENT_DISPLAY[eventType]?.label ?? eventType;
       showNotice(`Logged ${label} for ${getDogNameById(dogId)}.`, {
         label: "Undo",
@@ -831,6 +861,11 @@ function App() {
 
       if (error) throw error;
       setEvents((previousEvents) => [...previousEvents, newEvent]);
+      trackEvent("care_event_logged", {
+        event_type: "toilet",
+        via: "quick_toilet",
+        is_first_event: events.length === 0,
+      });
       setQuickToiletDogId(null);
       showNotice(
         `Logged ${subtype}${isAccident ? " accident" : ""} for ${getDogNameById(dogId)}.`,
@@ -885,7 +920,9 @@ function App() {
   async function handleCopyInviteCode(): Promise<boolean> {
     if (!household) return false;
     const copied = await copyText(household.inviteCode);
-    if (!copied) {
+    if (copied) {
+      trackEvent("invite_copied");
+    } else {
       setErrorMessage(
         "Couldn't copy the invite code. Show it and copy it manually.",
       );
@@ -951,6 +988,7 @@ function App() {
   async function handleSelectPlan(plan: BillingPlan) {
     setBillingLoading(true);
     setBillingError(null);
+    trackEvent("checkout_started", { plan });
     try {
       const { url } = await startCheckout(plan);
       window.location.assign(url);
@@ -969,6 +1007,7 @@ function App() {
   async function handleManageBilling() {
     setBillingLoading(true);
     setBillingError(null);
+    trackEvent("billing_portal_opened");
     try {
       const { url } = await openBillingPortal();
       window.location.assign(url);
@@ -1012,6 +1051,8 @@ function App() {
 
     try {
       await deleteAccount();
+      trackEvent("account_deleted");
+      resetAnalytics();
 
       if (currentUserId) clearHouseholdSnapshot(currentUserId);
       try {
@@ -1137,6 +1178,10 @@ function App() {
 
         const loggedIds = loggedEvents.map((event) => event.id);
         const taskLabel = tasks[0].schedule.title;
+        trackEvent("routine_completed", {
+          event_type: tasks[0].schedule.type,
+          dog_count: tasks.length,
+        });
         showNotice(`Completed ${taskLabel} & logged care.`, {
           label: "Undo",
           onClick: () => {

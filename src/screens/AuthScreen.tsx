@@ -51,20 +51,33 @@ export default function AuthScreen({
   }, [onPasswordUpdated]);
 
   return (
-    <div className="min-h-[calc(100dvh-7.5rem)] bg-auth-pattern flex flex-col items-center justify-center px-4 py-8">
-      <div className="text-center mb-10">
-        <div className="w-16 h-16 rounded-3xl bg-warm-brown flex items-center justify-center mx-auto mb-4 text-3xl">
+    <div className="min-h-[calc(100dvh-7.5rem)] bg-auth-pattern flex flex-col items-center justify-center px-4 py-6">
+      <div className="text-center mb-6 max-w-md">
+        <div className="w-16 h-16 rounded-3xl bg-warm-brown flex items-center justify-center mx-auto mb-3 text-3xl shadow-sm">
           🐾
         </div>
-        <p className="text-xs font-semibold tracking-widest uppercase text-text-muted mb-1">
-          welcome to
-        </p>
+        <span className="inline-flex items-center rounded-full bg-light-tan px-3 py-1 text-[11px] font-semibold text-warm-brown mb-2">
+          Free for your first dog · Founding households welcome
+        </span>
         <h1 className="text-4xl font-bold font-fraunces text-warm-brown m-0">
           Loggi
         </h1>
-        <p className="text-sm text-text-muted mt-2">
-          Keep your pack happy and healthy
+        <p className="text-sm text-text-muted mt-2 leading-relaxed">
+          Welcoming a new puppy home or sharing dog care over the holidays? Keep
+          everyone in the house on the same page — no more “did anyone feed
+          him?”
         </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[11px] font-medium text-warm-brown">
+          <span className="rounded-full border border-warm-brown/15 bg-white/90 px-2.5 py-1">
+            🍖 Shared care log
+          </span>
+          <span className="rounded-full border border-warm-brown/15 bg-white/90 px-2.5 py-1">
+            🌿 Puppy potty windows
+          </span>
+          <span className="rounded-full border border-warm-brown/15 bg-white/90 px-2.5 py-1">
+            👨‍👩‍👧 Family & sitter handover
+          </span>
+        </div>
       </div>
 
       <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-warm-brown/10 shadow-card">
