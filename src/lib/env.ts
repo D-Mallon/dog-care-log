@@ -2,7 +2,11 @@ type AppEnv = {
   supabaseUrl: string | undefined;
   supabasePublishableKey: string | undefined;
   appUrl: string | undefined;
+  posthogKey: string | undefined;
+  posthogHost: string;
 };
+
+const DEFAULT_POSTHOG_EU_HOST = "https://eu.i.posthog.com";
 
 function readEnv(): AppEnv {
   return {
@@ -11,6 +15,10 @@ function readEnv(): AppEnv {
       | string
       | undefined,
     appUrl: import.meta.env.VITE_APP_URL as string | undefined,
+    posthogKey: (import.meta.env.VITE_POSTHOG_KEY as string | undefined)?.trim() || undefined,
+    posthogHost:
+      (import.meta.env.VITE_POSTHOG_HOST as string | undefined)?.trim() ||
+      DEFAULT_POSTHOG_EU_HOST,
   };
 }
 

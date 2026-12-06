@@ -13,7 +13,7 @@ const TABS: { id: LegalTab; label: string }[] = [
   { id: "terms", label: "Terms" },
 ];
 
-const EFFECTIVE_DATE = "19 November 2026";
+const EFFECTIVE_DATE = "6 December 2026";
 
 function Section({
   title,
@@ -146,9 +146,10 @@ export default function LegalScreen({
               <p>
                 We use service providers to run Loggi: Supabase for
                 authentication, database and file storage; Vercel for hosting;
-                Stripe for payments; and an email provider for transactional
-                messages such as password resets. These providers process data
-                on our instructions.
+                Stripe for payments; PostHog (EU hosting) for cookieless
+                product analytics and error tracking; and an email provider for
+                transactional messages such as password resets. These providers
+                process data on our instructions.
               </p>
               <p>
                 We may also disclose information if required by law or to
@@ -189,11 +190,12 @@ export default function LegalScreen({
 
             <Section title="Cookies and local storage">
               <p>
-                Loggi uses browser storage for your sign-in session and a
-                local cache of recent care data so the app can open offline. We
-                do not currently use advertising cookies or third-party
-                analytics. If that changes, we will update this policy and ask
-                for consent where required.
+                Loggi uses browser storage for your sign-in session, a local
+                cache of recent care data so the app can open offline, and
+                session storage to remember which link brought you to the app.
+                We use EU-hosted, cookieless analytics and error tracking to
+                understand how the app is performing and fix crashes. We do not
+                use advertising cookies or cross-site tracking.
               </p>
             </Section>
 

@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { captureError } from "../lib/analytics.ts";
 
 type ErrorBoundaryProps = {
   children: ReactNode;
@@ -21,6 +22,7 @@ export default class ErrorBoundary extends Component<
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Unhandled app error", error, info);
+    captureError(error, { componentStack: info.componentStack });
   }
 
   render() {
